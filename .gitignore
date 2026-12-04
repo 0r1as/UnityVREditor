@@ -1,0 +1,11 @@
+reference/
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Uu]serSettings/
+[Oo]bj/
+[Bb]uild*/
+*.csproj
+*.sln
+*.slnx
+Packages/com.james.vreditor/Native/.build/

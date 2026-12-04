@@ -1,0 +1,58 @@
+{
+  "controller_type": "frame_controller",
+  "name": "VR Editor default (frame_controller)",
+  "description": "Default VR Editor bindings",
+  "action_manifest_version": 0,
+  "category": "steamvr_input",
+  "bindings": {
+    "/actions/vreditor": {
+      "poses": [
+        {
+          "output": "/actions/vreditor/in/pose",
+          "path": "/user/hand/left/pose/tip"
+        },
+        {
+          "output": "/actions/vreditor/in/pose",
+          "path": "/user/hand/right/pose/tip"
+        }
+      ],
+      "haptics": [
+        {
+          "output": "/actions/vreditor/out/haptic",
+          "path": "/user/hand/left/output/haptic"
+        },
+        {
+          "output": "/actions/vreditor/out/haptic",
+          "path": "/user/hand/right/output/haptic"
+        }
+      ],
+      "sources": [
+        {
+          "path": "/user/hand/left/input/thumbstick",
+          "mode": "joystick",
+          "parameters": {},
+          "inputs": {
+            "position": {
+              "output": "/actions/vreditor/in/fly"
+            },
+            "click": {
+              "output": "/actions/vreditor/in/fly_boost"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/thumbstick",
+          "mode": "joystick",
+          "parameters": {},
+          "inputs": {
+            "position": {
+              "output": "/actions/vreditor/in/teleport_turn"
+            }
+          }
+        }
+      ],
+      "chords": [],
+      "skeleton": []
+    }
+  }
+}

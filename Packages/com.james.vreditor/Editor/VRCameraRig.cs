@@ -1,0 +1,214 @@
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using Valve.VR;
+
+namespace James.VREditor
+{
+    /// <summary>
+    /// Hidden (HideAndDontSave) rig with one disabled camera per eye. Cameras are posed and
+    /// rendered manually from the editor tick, so nothing is added to or dirties the user's scene.
+    /// </summary>
+    sealed class VRCameraRig
+    {
+        const float k_Near = 0.05f;
+        const float k_Far = 1000f;
+
+        readonly GameObject m_Root;
+        readonly Camera[] m_Cameras = new Camera[2];
+        readonly RenderTexture[] m_Targets = new RenderTexture[2];
+        bool m_OriginPlaced;
+
+        Matrix4x4 m_HeadLocal = Matrix4x4.identity; // head pose in tracking space (Unity coords)
+
+        public RenderTexture LeftTexture => m_Targets[0];
+        public RenderTexture RightTexture => m_Targets[1];
+        public Transform Root => m_Root.transform;
+        public Camera[] Cameras => m_Cameras;
+        public Vector3 HeadWorldPosition => Root.TransformPoint(m_HeadLocal.GetColumn(3));
+
+        /// <summary>Tracking-space pose (Unity coords) → world.</summary>
+        public Matrix4x4 TrackingToWorld(Matrix4x4 tracking) => Root.localToWorldMatrix * tracking;
+
+        public void Translate(Vector3 worldDelta) => Root.position += worldDelta;
+
+        /// <summary>Turns the rig about the vertical axis through the head, so the user stays in place.</summary>
+        public void RotateAroundHead(float yawDegrees) => Root.RotateAround(HeadWorldPosition, Vector3.up, yawDegrees);
+
+        /// <summary>Moves the rig so the head is horizontally above <paramref name="floorPoint"/> and the physical floor is at its height.</summary>
+        public void TeleportHeadTo(Vector3 floorPoint)
+        {
+            Vector3 head = HeadWorldPosition;
+            Root.position += new Vector3(floorPoint.x - head.x, 0f, floorPoint.z - head.z);
+            Root.position = new Vector3(Root.position.x, floorPoint.y, Root.position.z);
+        }
+
+        public static VRCameraRig Create(CVRSystem system)
+        {
+            uint w = 0, h = 0;
+            system.GetRecommendedRenderTargetSize(ref w, ref h);
+            if (w == 0 || h == 0)
+            {
+                VRLog.Error($"OpenVR returned an invalid recommended render target size ({w}x{h})");
+                return null;
+            }
+            var rig = new VRCameraRig((int)w, (int)h);
+            if (!rig.m_Targets[0].IsCreated() || !rig.m_Targets[1].IsCreated())
+            {
+                VRLog.Error($"Failed to create {w}x{h} eye RenderTextures");
+                rig.Destroy();
+                return null;
+            }
+            VRLog.Info($"Eye render targets {w}x{h} (R8G8B8A8_SRGB, no MSAA)");
+            return rig;
+        }
+
+        VRCameraRig(int width, int height)
+        {
+            m_Root = EditorUtility.CreateGameObjectWithHideFlags("VREditorRig", HideFlags.HideAndDontSave);
+            for (int eye = 0; eye < 2; eye++)
+            {
+                var go = EditorUtility.CreateGameObjectWithHideFlags(eye == 0 ? "VREditorEyeLeft" : "VREditorEyeRight",
+                    HideFlags.HideAndDontSave, typeof(Camera));
+                go.transform.SetParent(m_Root.transform, false);
+
+                var cam = go.GetComponent<Camera>();
+                cam.enabled = false; // rendered manually, never by the editor loop
+                cam.cameraType = CameraType.Game;
+                cam.nearClipPlane = k_Near;
+                cam.farClipPlane = k_Far;
+                cam.clearFlags = CameraClearFlags.Skybox;
+                cam.allowHDR = true;
+                cam.allowMSAA = false;
+                cam.stereoTargetEye = StereoTargetEyeMask.None;
+                m_Cameras[eye] = cam;
+
+                var desc = new RenderTextureDescriptor(width, height, GraphicsFormat.R8G8B8A8_SRGB, 24)
+                {
+                    msaaSamples = 1,
+                    useMipMap = false,
+                };
+                var rt = new RenderTexture(desc)
+                {
+                    name = go.name + "RT",
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                rt.Create();
+                m_Targets[eye] = rt;
+                cam.targetTexture = rt;
+            }
+        }
+
+        /// <summary>Stores this frame's head pose; on the first one, places the rig at the Scene View camera.</summary>
+        public void SetHeadPose(in TrackedDevicePose_t hmd)
+        {
+            m_HeadLocal = ToUnity(hmd.mDeviceToAbsoluteTracking);
+            if (!m_OriginPlaced)
+            {
+                PlaceOrigin(m_HeadLocal.GetColumn(3), RotationOf(m_HeadLocal));
+                m_OriginPlaced = true;
+            }
+        }
+
+        /// <summary>Stored head pose + per-eye offsets/projections → eye cameras (children of the rig root).</summary>
+        public void UpdateCameras(CVRSystem system)
+        {
+            var head = m_HeadLocal;
+            for (int eye = 0; eye < 2; eye++)
+            {
+                var vrEye = eye == 0 ? EVREye.Eye_Left : EVREye.Eye_Right;
+                var eyeToHead = ToUnity(system.GetEyeToHeadTransform(vrEye));
+                var local = head * eyeToHead;
+
+                var t = m_Cameras[eye].transform;
+                t.localPosition = local.GetColumn(3);
+                t.localRotation = RotationOf(local);
+
+                float l = 0, r = 0, top = 0, bottom = 0;
+                system.GetProjectionRaw(vrEye, ref l, ref r, ref top, ref bottom);
+                // OpenVR's raw tangents are y-down: its "top" is the GL bottom edge and vice versa
+                // (same mapping as hellovr's ComposeProjection).
+                var proj = Matrix4x4.Frustum(l * k_Near, r * k_Near, top * k_Near, bottom * k_Near, k_Near, k_Far);
+                m_Cameras[eye].projectionMatrix = proj;
+                m_Cameras[eye].nonJitteredProjectionMatrix = proj;
+            }
+        }
+
+        /// <summary>Puts the user where the active Scene View camera is, facing the same way, with the physical floor at world y = 0.</summary>
+        void PlaceOrigin(Vector3 headPos, Quaternion headRot)
+        {
+            var sv = SceneView.lastActiveSceneView;
+            Vector3 target = sv != null ? sv.camera.transform.position : Vector3.zero;
+            float targetYaw = sv != null ? sv.camera.transform.eulerAngles.y : 0f;
+
+            var rigRot = Quaternion.Euler(0f, targetYaw - headRot.eulerAngles.y, 0f);
+            var headFlat = new Vector3(headPos.x, 0f, headPos.z);
+            var rigPos = new Vector3(target.x, 0f, target.z) - rigRot * headFlat;
+
+            m_Root.transform.SetPositionAndRotation(rigPos, rigRot);
+            VRLog.Info($"Rig origin placed at {rigPos} yaw {rigRot.eulerAngles.y:F0} (from Scene View camera; floor = world y 0, 1 unit = 1 m)");
+        }
+
+        public void Render()
+        {
+            for (int eye = 0; eye < 2; eye++)
+            {
+                var cam = m_Cameras[eye];
+                var rt = m_Targets[eye];
+                var req = new RenderPipeline.StandardRequest { destination = rt };
+                if (RenderPipeline.SupportsRenderRequest(cam, req))
+                    RenderPipeline.SubmitRenderRequest(cam, req);
+                else
+                    cam.Render();
+            }
+        }
+
+        public void Destroy()
+        {
+            for (int eye = 0; eye < 2; eye++)
+            {
+                if (m_Cameras[eye] != null) m_Cameras[eye].targetTexture = null;
+                if (m_Targets[eye] != null)
+                {
+                    m_Targets[eye].Release();
+                    Object.DestroyImmediate(m_Targets[eye]);
+                    m_Targets[eye] = null;
+                }
+            }
+            if (m_Root != null) Object.DestroyImmediate(m_Root);
+        }
+
+        /// <summary>Destroys rigs left behind by a previous domain (their C# owner is gone).</summary>
+        public static void DestroyOrphans()
+        {
+            foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>())
+                if (go != null && go.name == "VREditorRig" && go.transform.parent == null && (go.hideFlags & HideFlags.DontSave) != 0)
+                    Object.DestroyImmediate(go);
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                if (m != null && m.name == "VREditorVisual" && (m.hideFlags & HideFlags.DontSave) != 0)
+                    Object.DestroyImmediate(m);
+            foreach (var mesh in Resources.FindObjectsOfTypeAll<Mesh>())
+                if (mesh != null && mesh.name == "VREditorTeleportArc" && (mesh.hideFlags & HideFlags.DontSave) != 0)
+                    Object.DestroyImmediate(mesh);
+            foreach (var rt in Resources.FindObjectsOfTypeAll<RenderTexture>())
+                if (rt != null && rt.name.StartsWith("VREditorEye") && (rt.hideFlags & HideFlags.DontSave) != 0)
+                {
+                    rt.Release();
+                    Object.DestroyImmediate(rt);
+                }
+        }
+
+        // OpenVR is right-handed (−Z forward), Unity left-handed (+Z forward): negate Z.
+        internal static Matrix4x4 ToUnity(HmdMatrix34_t p)
+        {
+            var m = Matrix4x4.identity;
+            m.m00 = p.m0;  m.m01 = p.m1;  m.m02 = -p.m2;  m.m03 = p.m3;
+            m.m10 = p.m4;  m.m11 = p.m5;  m.m12 = -p.m6;  m.m13 = p.m7;
+            m.m20 = -p.m8; m.m21 = -p.m9; m.m22 = p.m10;  m.m23 = -p.m11;
+            return m;
+        }
+
+        internal static Quaternion RotationOf(Matrix4x4 m) => Quaternion.LookRotation(m.GetColumn(2), m.GetColumn(1));
+    }
+}

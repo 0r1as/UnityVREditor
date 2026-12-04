@@ -1,0 +1,2 @@
+ValveSoftware/openvr v2.15.6
+Files: headers/openvr.h, headers/openvr_api.cs (-> Editor/ThirdParty), bin/linux64/libopenvr_api.so (-> Plugins/Linux/x86_64)

@@ -1,0 +1,7 @@
+{
+  "name": "com.james.vreditor",
+  "displayName": "VR Scene Editor",
+  "version": "0.1.0",
+  "unity": "6000.6",
+  "description": "Edit Unity scenes in SteamVR while in Edit Mode (OpenVR + Vulkan native plugin)."
+}

@@ -1,0 +1,55 @@
+{
+  "action_sets": [
+    {
+      "name": "/actions/vreditor",
+      "usage": "leftright"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/vreditor/in/pose",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/vreditor/in/fly",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/vreditor/in/fly_boost",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor/in/teleport_turn",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/vreditor/out/haptic",
+      "type": "vibration"
+    }
+  ],
+  "default_bindings": [
+    {
+      "controller_type": "frame_controller",
+      "binding_url": "bindings_frame_controller.json"
+    },
+    {
+      "controller_type": "knuckles",
+      "binding_url": "bindings_knuckles.json"
+    },
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "bindings_oculus_touch.json"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/vreditor": "VR Editor",
+      "/actions/vreditor/in/pose": "Hand Pose",
+      "/actions/vreditor/in/fly": "Fly (left stick)",
+      "/actions/vreditor/in/fly_boost": "Fly Faster",
+      "/actions/vreditor/in/teleport_turn": "Teleport / Snap Turn (right stick)",
+      "/actions/vreditor/out/haptic": "Haptic Pulse"
+    }
+  ]
+}
