@@ -12,13 +12,14 @@ namespace MystaCloud.VREditor
     /// </summary>
     sealed class VRPanelManager : IDisposable
     {
-        public const string Project = "project", Hierarchy = "hierarchy";
+        public const string Project = "project", Hierarchy = "hierarchy", Inspector = "inspector";
 
         const string k_ShaderPath = "Packages/com.mystacloud.vreditor/Editor/Shaders/Panel.shader";
         const string k_LayoutPref = "MystaCloud.VREditor.PanelLayout";
         const float k_MaxDistance = 20f;
         const float k_ScrollLinesPerSecond = 14f, k_StickDeadzone = 0.15f;
-        const float k_OpenDistance = 0.8f, k_OpenSideAngle = 28f;
+        const float k_OpenDistance = 0.8f, k_OpenSideAngle = 45f;
+        const float k_NudgeOn = 0.7f, k_NudgeOff = 0.3f, k_NudgeRepeatDelay = 0.4f, k_NudgeRepeat = 0.12f;
 
         [Serializable] class LayoutEntry { public string id; public Vector3 position; public Quaternion rotation; }
         [Serializable] class Layout { public List<LayoutEntry> panels = new List<LayoutEntry>(); }
@@ -32,6 +33,7 @@ namespace MystaCloud.VREditor
             public VRPanel Dragging;     // grip went down on this panel
             public Matrix4x4 DragOffset; // panel pose relative to the hand
             public float ScrollCarry;
+            public float NudgeTimer;     // < 0: stick centred
         }
 
         readonly VRPicking m_Picking;
@@ -80,6 +82,7 @@ namespace MystaCloud.VREditor
         {
             Project => new VRProjectPanel(),
             Hierarchy => new VRHierarchyPanel(m_Picking),
+            Inspector => new VRInspectorPanel(),
             _ => null,
         };
 
@@ -118,7 +121,7 @@ namespace MystaCloud.VREditor
             panel.Dispose();
         }
 
-        /// <summary>In front of your head at eye height, facing you; project to the left, hierarchy to the right.</summary>
+        /// <summary>In front of your head at eye height, facing you: project left, inspector ahead, hierarchy right.</summary>
         Matrix4x4 DefaultPose(string id)
         {
             float side = id == Project ? -k_OpenSideAngle : id == Hierarchy ? k_OpenSideAngle : 0f;
@@ -265,8 +268,25 @@ namespace MystaCloud.VREditor
                 return;
             }
 
-            // That hand's stick scrolls (stick up = scroll up).
-            float y = h == (int)Hand.Left ? input.Fly.y : input.TeleportTurn.y;
+            // That hand's stick: left/right steps a number under the ray, up/down scrolls.
+            Vector2 stick = h == (int)Hand.Left ? input.Fly : input.TeleportTurn;
+            if (Mathf.Abs(stick.x) > Mathf.Abs(stick.y) && Mathf.Abs(stick.x) > k_NudgeOn)
+            {
+                if (state.NudgeTimer < 0f)
+                {
+                    hover.Nudge(pixel, stick.x > 0f ? 1 : -1);
+                    state.NudgeTimer = k_NudgeRepeatDelay;
+                }
+                else if ((state.NudgeTimer -= dt) <= 0f)
+                {
+                    hover.Nudge(pixel, stick.x > 0f ? 1 : -1);
+                    state.NudgeTimer = k_NudgeRepeat;
+                }
+                return;
+            }
+            if (Mathf.Abs(stick.x) < k_NudgeOff) state.NudgeTimer = -1f;
+
+            float y = stick.y;
             if (Mathf.Abs(y) > k_StickDeadzone)
             {
                 state.ScrollCarry += -y * Mathf.Abs(y) * k_ScrollLinesPerSecond * dt;

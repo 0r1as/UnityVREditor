@@ -97,3 +97,41 @@
 .vre-panel .unity-tree-view__item-toggle { width: 44px; height: 44px; margin-right: 4px; }
 .vre-panel .unity-toggle__checkmark { width: 32px; height: 32px; -unity-background-image-tint-color: rgb(210, 210, 210); }
 .vre-panel .unity-tree-view__item-indent { width: 30px; }
+
+/* Inspector */
+.vre-hint { margin: 40px 24px; color: rgb(150, 150, 150); white-space: normal; }
+.vre-inspector-header { padding: 14px 16px; background-color: rgb(46, 46, 46); border-bottom-width: 2px; border-bottom-color: rgb(30, 30, 30); }
+.vre-inspector-name { font-size: 32px; -unity-font-style: bold; flex-grow: 1; margin-left: 8px; }
+.vre-section { border-bottom-width: 2px; border-bottom-color: rgb(30, 30, 30); }
+.vre-section-header { flex-direction: row; align-items: center; height: 64px; padding-left: 12px; background-color: rgb(52, 52, 52); }
+.vre-section-header:hover { background-color: rgb(64, 64, 64); }
+.vre-section-title { -unity-font-style: bold; margin-left: 8px; flex-grow: 1; }
+.vre-section-body { padding: 6px 12px 12px 12px; }
+.vre-arrow { width: 36px; font-size: 24px; color: rgb(190, 190, 190); -unity-text-align: middle-center; }
+.vre-field { flex-direction: row; align-items: center; min-height: 58px; padding-left: 8px; }
+.vre-field-label { width: 36%; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(200, 200, 200); }
+.vre-field-control { flex-grow: 1; flex-shrink: 1; }
+.vre-field-buttons { flex-direction: row; justify-content: flex-end; margin-top: 8px; }
+.vre-readonly { color: rgb(150, 150, 150); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vre-numbers { flex-direction: row; }
+.vre-number {
+    flex-direction: row; align-items: center; flex-grow: 1; flex-basis: 0; height: 50px; margin: 2px 3px;
+    padding-left: 8px; padding-right: 8px; border-radius: 6px; background-color: rgb(30, 30, 30);
+}
+.vre-number:hover { background-color: rgb(58, 58, 58); }
+.vre-number--active { background-color: rgb(44, 93, 135); }
+.vre-number-axis { color: rgb(140, 140, 140); margin-right: 8px; font-size: 22px; }
+.vre-number-value { flex-grow: 1; -unity-text-align: middle-right; overflow: hidden; }
+.vre-check { margin: 0; }
+.vre-check .unity-toggle__checkmark { width: 40px; height: 40px; background-color: rgb(30, 30, 30); border-radius: 6px; }
+.vre-enum { -unity-text-align: middle-left; margin-left: 0; }
+.vre-swatch { height: 46px; border-radius: 6px; border-width: 2px; border-color: rgb(90, 90, 90); margin-left: 0; }
+.vre-foldout { flex-direction: row; align-items: center; height: 56px; padding-left: 4px; }
+.vre-foldout:hover { background-color: rgb(58, 58, 58); }
+.vre-indent { padding-left: 28px; }
+.vre-overlay-list { max-height: 1000px; }
+.vre-overlay-item { -unity-text-align: middle-left; margin: 3px 0; height: 60px; }
+.vre-picker-preview { height: 90px; border-radius: 8px; margin: 14px 0; }
+.vre-slider { height: 64px; margin: 6px 0; border-radius: 6px; background-color: rgb(30, 30, 30); justify-content: center; }
+.vre-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; background-color: rgb(58, 121, 187); border-radius: 6px; }
+.vre-slider-text { padding-left: 14px; }

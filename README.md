@@ -31,10 +31,13 @@ progress: you can move around the scene and select, move, rotate and scale objec
 | Right stick up/down on the map | Zoom |
 | Right grip on the map, drag | Move the map around |
 | Save point button | Save where you stand and face (per scene). On a flag on the map: delete it |
-| Right trigger on Project / Hierarchy (under the map) | Open or close that panel |
+| Right trigger on Project / Hierarchy / Inspector (under the map) | Open or close that panel |
 | Point at a panel + trigger | Click (open folders and scenes, select objects, expand the tree) |
 | Point at a panel + that hand's stick | Scroll |
 | Grip on a panel | Move it |
+| Inspector: trigger on a number and move the ray left/right | Change it (one undo step per drag) |
+| Inspector: point at a number + stick left/right | Step it up/down |
+| Inspector: trigger on a checkbox, dropdown or colour | Toggle, pick from a list, or open the colour picker |
 
 Button names per controller:
 

@@ -179,6 +179,18 @@ namespace MystaCloud.VREditor
             m_LastPointer = new Vector2(-1f, -1f);
         }
 
+        /// <summary>Stick left/right while pointing: steps the control under the ray, if it takes steps.</summary>
+        public bool Nudge(Vector2 pixel, int direction)
+        {
+            for (var e = Pick(pixel); e != null; e = e.parent)
+                if (e is IVRNudge n)
+                {
+                    n.Nudge(direction);
+                    return true;
+                }
+            return false;
+        }
+
         /// <summary>Scroll by <paramref name="lines"/> (positive = content moves up, like scrolling down).</summary>
         public void Scroll(Vector2 pixel, float lines) => Send(EventType.ScrollWheel, pixel, new Vector2(0f, lines));
 
