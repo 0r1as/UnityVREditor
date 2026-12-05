@@ -35,7 +35,7 @@ namespace MystaCloud.VREditor
         const string k_ManifestFolder = "SteamVRInput~";
         const string k_ActionSet = "/actions/vreditor";
 
-        ulong m_ActionSet, m_Pose, m_Fly, m_StickClick, m_TeleportTurn, m_Select, m_Grab, m_Undo, m_Redo, m_Haptic;
+        ulong m_ActionSet, m_Pose, m_Fly, m_StickClick, m_TeleportTurn, m_Select, m_Grab, m_Undo, m_Redo, m_Map, m_SavePoint, m_Haptic;
         readonly ulong[] m_HandSource = new ulong[2];
         readonly VRActiveActionSet_t[] m_ActiveSets = new VRActiveActionSet_t[1];
         bool m_LoggedUpdateError;
@@ -45,7 +45,7 @@ namespace MystaCloud.VREditor
         public Vector2 Fly;
         public bool FlyBoost => Hands[(int)Hand.Left].StickClick.Held;
         public Vector2 TeleportTurn;
-        public ButtonState Undo, Redo;
+        public ButtonState Undo, Redo, Map, SavePoint;
 
         /// <summary>Must be called after OpenVR.Init and before the first PollNextEvent.</summary>
         public static VRInput Create()
@@ -93,6 +93,8 @@ namespace MystaCloud.VREditor
                     & Handle(input.GetActionHandle(k_ActionSet + "/in/grab", ref m_Grab), "in/grab")
                     & Handle(input.GetActionHandle(k_ActionSet + "/in/undo", ref m_Undo), "in/undo")
                     & Handle(input.GetActionHandle(k_ActionSet + "/in/redo", ref m_Redo), "in/redo")
+                    & Handle(input.GetActionHandle(k_ActionSet + "/in/map", ref m_Map), "in/map")
+                    & Handle(input.GetActionHandle(k_ActionSet + "/in/save_point", ref m_SavePoint), "in/save_point")
                     & Handle(input.GetActionHandle(k_ActionSet + "/out/haptic", ref m_Haptic), "out/haptic")
                     & Handle(input.GetInputSourceHandle("/user/hand/left", ref m_HandSource[0]), "/user/hand/left")
                     & Handle(input.GetInputSourceHandle("/user/hand/right", ref m_HandSource[1]), "/user/hand/right");
@@ -131,6 +133,8 @@ namespace MystaCloud.VREditor
             TeleportTurn = ReadAnalog(input, m_TeleportTurn);
             Undo.Set(ReadDigital(input, m_Undo));
             Redo.Set(ReadDigital(input, m_Redo));
+            Map.Set(ReadDigital(input, m_Map));
+            SavePoint.Set(ReadDigital(input, m_SavePoint));
 
             for (int h = 0; h < 2; h++)
             {
@@ -153,6 +157,8 @@ namespace MystaCloud.VREditor
         {
             Undo.Set(false);
             Redo.Set(false);
+            Map.Set(false);
+            SavePoint.Set(false);
             for (int h = 0; h < 2; h++)
             {
                 Hands[h].Select.Set(false);

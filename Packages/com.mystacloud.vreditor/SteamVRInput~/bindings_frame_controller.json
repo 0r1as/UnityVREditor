@@ -124,6 +124,26 @@
               "output": "/actions/vreditor/in/redo"
             }
           }
+        },
+        {
+          "path": "/user/hand/left/input/dpad_up",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/map"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/dpad_down",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/save_point"
+            }
+          }
         }
       ],
       "chords": [],

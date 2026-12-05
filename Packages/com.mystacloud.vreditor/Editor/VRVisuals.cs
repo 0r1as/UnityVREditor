@@ -16,6 +16,10 @@ namespace MystaCloud.VREditor
         const int k_MaxSelectionBoxes = 50;
         static readonly Color k_HoverColor = Color.white;
         static readonly Color k_SelectedColor = new Color(1f, 0.45f, 0.05f);
+        static readonly Color k_PointColor = new Color(1f, 0.85f, 0.1f);
+        const float k_FlagHeight = 0.6f, k_FlagHideRadius = 0.6f;
+
+        public enum Paint { Controller, Hover, Selected, Valid, Invalid, Point }
         static readonly Color k_ControllerColor = new Color(0.85f, 0.85f, 0.9f);
         static readonly Color k_ValidColor = new Color(0.1f, 0.85f, 1f);
         static readonly Color k_InvalidColor = new Color(1f, 0.2f, 0.2f);
@@ -23,7 +27,7 @@ namespace MystaCloud.VREditor
         readonly Mesh m_Cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
         readonly Mesh m_Cylinder = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
         readonly Mesh m_Arc;
-        readonly Material m_ControllerMat, m_ValidMat, m_InvalidMat, m_HoverMat, m_SelectedMat;
+        readonly Material m_ControllerMat, m_ValidMat, m_InvalidMat, m_HoverMat, m_SelectedMat, m_PointMat;
         readonly List<Vector3> m_Verts = new List<Vector3>();
         readonly List<int> m_Tris = new List<int>();
 
@@ -36,6 +40,7 @@ namespace MystaCloud.VREditor
             m_InvalidMat = CreateMaterial(k_InvalidColor);
             m_HoverMat = CreateMaterial(k_HoverColor);
             m_SelectedMat = CreateMaterial(k_SelectedColor);
+            m_PointMat = CreateMaterial(k_PointColor);
         }
 
         static Material CreateMaterial(Color color)
@@ -53,7 +58,7 @@ namespace MystaCloud.VREditor
             return m;
         }
 
-        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking)
+        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map)
         {
             if (m_ControllerMat == null) return;
             var cams = rig.Cameras;
@@ -66,10 +71,12 @@ namespace MystaCloud.VREditor
                               * Matrix4x4.TRS(new Vector3(0f, 0f, -0.06f), Quaternion.identity, new Vector3(0.03f, 0.03f, 0.12f));
                 DrawToEyes(m_Cube, m, m_ControllerMat, cams);
 
-                if (!manipulator.Holding && !(h == (int)Hand.Right && locomotion.Aiming))
+                if (!manipulator.Holding && !(h == (int)Hand.Right && (locomotion.Aiming || map.UsesRightHand)))
                     DrawPointer(rig, rig.TrackingToWorld(input.Hands[h].TrackingPose), (Hand)h, manipulator, picking);
             }
             DrawSelection(rig, picking);
+            DrawPoints(rig, map);
+            map.Draw(this, rig, input);
 
             if (locomotion.Aiming && locomotion.ArcPoints.Count >= 2)
             {
@@ -103,6 +110,43 @@ namespace MystaCloud.VREditor
             var target = VRManipulator.SelectionTarget(hit.Object);
             if (!Selection.Contains(target)) DrawBox(rig, picking, target, m_HoverMat);
         }
+
+        // Saved teleport points in the scene: a short post with a cube showing the facing direction.
+        void DrawPoints(VRCameraRig rig, VRMap map)
+        {
+            Vector3 head = rig.HeadWorldPosition;
+            foreach (var p in map.Points)
+            {
+                Vector3 d = p.position - head;
+                d.y = 0f;
+                if (d.magnitude < k_FlagHideRadius) continue; // the one you're standing on
+                Vector3 top = p.position + Vector3.up * k_FlagHeight;
+                var facing = Quaternion.Euler(0f, p.yaw, 0f);
+                Line(p.position, top, 0.025f, Paint.Point, rig.Cameras);
+                Cube(top, facing, Vector3.one * 0.08f, Paint.Point, rig.Cameras);
+                Line(top, top + facing * Vector3.forward * 0.25f, 0.02f, Paint.Point, rig.Cameras);
+            }
+        }
+
+        Material MaterialOf(Paint paint) => paint switch
+        {
+            Paint.Hover => m_HoverMat,
+            Paint.Selected => m_SelectedMat,
+            Paint.Valid => m_ValidMat,
+            Paint.Invalid => m_InvalidMat,
+            Paint.Point => m_PointMat,
+            _ => m_ControllerMat,
+        };
+
+        public void Line(Vector3 a, Vector3 b, float width, Paint paint, Camera[] cams) => DrawLine(a, b, width, MaterialOf(paint), cams);
+
+        public void Cube(Vector3 center, Quaternion rotation, Vector3 size, Paint paint, Camera[] cams) =>
+            DrawToEyes(m_Cube, Matrix4x4.TRS(center, rotation, size), MaterialOf(paint), cams);
+
+        /// <summary>Flat disc; the built-in cylinder is 2 units tall and 1 wide.</summary>
+        public void Disc(Vector3 center, Vector3 normal, float diameter, Paint paint, Camera[] cams) =>
+            DrawToEyes(m_Cylinder, Matrix4x4.TRS(center + normal * diameter * 0.02f, Quaternion.FromToRotation(Vector3.up, normal),
+                new Vector3(diameter, diameter * 0.02f, diameter)), MaterialOf(paint), cams);
 
         void DrawSelection(VRCameraRig rig, VRPicking picking)
         {
@@ -177,6 +221,7 @@ namespace MystaCloud.VREditor
             if (m_InvalidMat) Object.DestroyImmediate(m_InvalidMat);
             if (m_HoverMat) Object.DestroyImmediate(m_HoverMat);
             if (m_SelectedMat) Object.DestroyImmediate(m_SelectedMat);
+            if (m_PointMat) Object.DestroyImmediate(m_PointMat);
         }
     }
 }

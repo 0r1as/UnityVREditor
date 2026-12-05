@@ -126,6 +126,26 @@
               "output": "/actions/vreditor/in/redo"
             }
           }
+        },
+        {
+          "path": "/user/hand/left/input/b",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/map"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/a",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/save_point"
+            }
+          }
         }
       ],
       "chords": [],

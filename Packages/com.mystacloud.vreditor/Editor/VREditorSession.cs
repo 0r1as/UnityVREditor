@@ -34,6 +34,7 @@ namespace MystaCloud.VREditor
         static VRVisuals s_Visuals;
         static VRPicking s_Picking;
         static VRManipulator s_Manipulator;
+        static VRMap s_Map;
         static CommandBuffer s_SubmitCmd;
         static readonly TrackedDevicePose_t[] s_Poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
         static ulong s_LastVsyncFrame = ulong.MaxValue;
@@ -149,6 +150,7 @@ namespace MystaCloud.VREditor
             s_Picking = new VRPicking();
             s_Manipulator = new VRManipulator(s_Picking);
             s_Locomotion = new VRLocomotion(s_Picking, s_Manipulator.IsHeld);
+            s_Map = new VRMap(s_Picking);
             s_Visuals = new VRVisuals();
             ReadDisplayTiming();
             VREditorNative.VRE_SetEyeTextures(rig.LeftTexture.GetNativeTexturePtr(), rig.RightTexture.GetNativeTexturePtr(), k_FlipY ? 1 : 0);
@@ -187,6 +189,8 @@ namespace MystaCloud.VREditor
             try { s_Manipulator?.Dispose(); }
             catch (Exception e) { VRLog.Error($"Ending the current grab failed: {e.Message}"); }
             s_Manipulator = null;
+            s_Map?.Dispose();
+            s_Map = null;
             s_Picking?.Dispose();
             s_Picking = null;
 
@@ -256,10 +260,12 @@ namespace MystaCloud.VREditor
             if (!s_HaveRenderPose) return; // nothing sensible to show before the first valid pose
 
             s_Input.Update(predict);
-            s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.UsesStick(s_Input, Hand.Left), s_Manipulator.UsesStick(s_Input, Hand.Right));   // moves the rig
-            s_Manipulator.Update(dt, s_Input, s_Rig, s_Locomotion.Aiming);   // after, so held objects move with the user
+            s_Map.Update(dt, s_Input, s_Rig, !s_Manipulator.Holding && !s_Locomotion.Aiming);   // may teleport
+            s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.UsesStick(s_Input, Hand.Left),
+                s_Manipulator.UsesStick(s_Input, Hand.Right) || s_Map.UsesRightHand);   // moves the rig
+            s_Manipulator.Update(dt, s_Input, s_Rig, s_Locomotion.Aiming || s_Map.UsesRightHand);   // after, so held objects move with the user
             s_Rig.UpdateCameras(s_System);
-            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking);
+            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map);
             s_Rig.Render();
             // Exactly one pose per queued SUBMIT event, so the native side can pair them in order.
             VREditorNative.VRE_QueueFramePose(ref s_RenderPose);

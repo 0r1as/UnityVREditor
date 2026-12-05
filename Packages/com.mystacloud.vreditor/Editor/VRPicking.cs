@@ -63,6 +63,16 @@ namespace MystaCloud.VREditor
             return m == null ? null : (IntersectRayMeshFn)Delegate.CreateDelegate(typeof(IntersectRayMeshFn), m, false);
         }
 
+        /// <summary>Mesh and skinned mesh renderers in the open scenes (cached; may contain destroyed ones).</summary>
+        public IReadOnlyList<Renderer> Renderers
+        {
+            get
+            {
+                RefreshRenderers();
+                return m_Renderers;
+            }
+        }
+
         /// <summary>Nearest selectable object along the ray.</summary>
         public bool Raycast(Ray ray, float maxDistance, out PickHit best)
         {

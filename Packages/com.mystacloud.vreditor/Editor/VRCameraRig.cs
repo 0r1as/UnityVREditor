@@ -31,6 +31,19 @@ namespace MystaCloud.VREditor
         /// <summary>Tracking-space pose (Unity coords) → world.</summary>
         public Matrix4x4 TrackingToWorld(Matrix4x4 tracking) => Root.localToWorldMatrix * tracking;
 
+        /// <summary>Compass direction the head faces, in degrees (0 = +Z).</summary>
+        public float HeadYaw
+        {
+            get
+            {
+                Vector3 f = Root.rotation * RotationOf(m_HeadLocal) * Vector3.forward;
+                return Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+            }
+        }
+
+        /// <summary>Turns the rig around the head so the head faces <paramref name="yaw"/>.</summary>
+        public void SetHeadYaw(float yaw) => RotateAroundHead(Mathf.DeltaAngle(HeadYaw, yaw));
+
         public void Translate(Vector3 worldDelta) => Root.position += worldDelta;
 
         /// <summary>Turns the rig about the vertical axis through the head, so the user stays in place.</summary>

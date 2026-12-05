@@ -39,6 +39,14 @@
       "type": "boolean"
     },
     {
+      "name": "/actions/vreditor/in/map",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor/in/save_point",
+      "type": "boolean"
+    },
+    {
       "name": "/actions/vreditor/out/haptic",
       "type": "vibration"
     }
@@ -55,6 +63,10 @@
     {
       "controller_type": "oculus_touch",
       "binding_url": "bindings_oculus_touch.json"
+    },
+    {
+      "controller_type": "vive_controller",
+      "binding_url": "bindings_vive_controller.json"
     }
   ],
   "localization": [
@@ -69,7 +81,9 @@
       "/actions/vreditor/in/grab": "Grab (grip)",
       "/actions/vreditor/in/undo": "Undo",
       "/actions/vreditor/in/redo": "Redo",
-      "/actions/vreditor/in/stick_click": "Stick click (fly boost / fine rotate)"
+      "/actions/vreditor/in/stick_click": "Stick click (fly boost / fine rotate)",
+      "/actions/vreditor/in/map": "Map",
+      "/actions/vreditor/in/save_point": "Save teleport point"
     }
   ]
 }

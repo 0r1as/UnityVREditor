@@ -26,3 +26,17 @@ progress: you can move around the scene and select, move, rotate and scale objec
 | Hold grip + that hand's trigger | Object stays put; that hand's stick turns it in 15° steps from where it started (hold to repeat). Click and hold the stick in to turn smoothly; the next plain push snaps back onto the 15° steps |
 | Hold both grips | Scale and rotate with both hands |
 | Right A / right B | Undo / redo |
+| Map button | Open/close the map above your left hand |
+| Right trigger on the map | Teleport there, or to a saved point (yellow flag) |
+| Right stick up/down on the map | Zoom |
+| Right grip on the map, drag | Move the map around |
+| Save point button | Save where you stand and face (per scene). On a flag on the map: delete it |
+
+Button names per controller:
+
+| Controller | Map | Save point | Undo / redo |
+|---|---|---|---|
+| Steam Frame | D-pad up | D-pad down | Right A / B |
+| Meta Touch | Left Y | Left X | Right A / B |
+| Valve Index | Left B | Left A | Right A / B |
+| Vive wand (untested; touchpads act as sticks) | Left menu | none | Right menu / none |
