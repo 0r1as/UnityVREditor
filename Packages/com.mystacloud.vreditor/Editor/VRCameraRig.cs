@@ -4,7 +4,7 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using Valve.VR;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     /// <summary>
     /// Hidden (HideAndDontSave) rig with one disabled camera per eye. Cameras are posed and

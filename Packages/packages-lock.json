@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "com.james.vreditor": {
-      "version": "file:com.james.vreditor",
+    "com.mystacloud.vreditor": {
+      "version": "file:com.mystacloud.vreditor",
       "depth": 0,
       "source": "embedded",
       "dependencies": {}

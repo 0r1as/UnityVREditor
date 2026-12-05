@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using Valve.VR;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     /// <summary>
     /// Owns one Edit Mode VR session: OpenVR init/shutdown, the hidden camera rig and the
@@ -23,8 +23,8 @@ namespace James.VREditor
 
         const string k_PrefInteractionMode = "InteractionMode";
         const string k_PrefIdleTime = "ApplicationIdleTime";
-        const string k_PrefSavedMode = "James.VREditor.SavedInteractionMode";
-        const string k_PrefSavedIdle = "James.VREditor.SavedApplicationIdleTime";
+        const string k_PrefSavedMode = "MystaCloud.VREditor.SavedInteractionMode";
+        const string k_PrefSavedIdle = "MystaCloud.VREditor.SavedApplicationIdleTime";
         const int k_InteractionModeNoThrottling = 1;
 
         static CVRSystem s_System;
@@ -32,6 +32,8 @@ namespace James.VREditor
         static VRInput s_Input;
         static VRLocomotion s_Locomotion;
         static VRVisuals s_Visuals;
+        static VRPicking s_Picking;
+        static VRManipulator s_Manipulator;
         static CommandBuffer s_SubmitCmd;
         static readonly TrackedDevicePose_t[] s_Poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
         static ulong s_LastVsyncFrame = ulong.MaxValue;
@@ -74,6 +76,11 @@ namespace James.VREditor
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 VRLog.Error("VR Editor only runs in Edit Mode; exit Play Mode first");
+                return;
+            }
+            if (Application.platform != RuntimePlatform.LinuxEditor)
+            {
+                VRLog.Error("VR Editor only supports the Linux editor for now; Windows isn't supported yet");
                 return;
             }
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Vulkan)
@@ -139,7 +146,9 @@ namespace James.VREditor
             s_System = system;
             s_Rig = rig;
             s_Input = input;
-            s_Locomotion = new VRLocomotion();
+            s_Picking = new VRPicking();
+            s_Manipulator = new VRManipulator(s_Picking);
+            s_Locomotion = new VRLocomotion(s_Picking, s_Manipulator.IsHeld);
             s_Visuals = new VRVisuals();
             ReadDisplayTiming();
             VREditorNative.VRE_SetEyeTextures(rig.LeftTexture.GetNativeTexturePtr(), rig.RightTexture.GetNativeTexturePtr(), k_FlipY ? 1 : 0);
@@ -173,6 +182,13 @@ namespace James.VREditor
             VRLog.Info($"Stopping: {reason}");
 
             EditorApplication.update -= Tick;
+
+            // Finish a grab in progress, so its undo step is complete.
+            try { s_Manipulator?.Dispose(); }
+            catch (Exception e) { VRLog.Error($"Ending the current grab failed: {e.Message}"); }
+            s_Manipulator = null;
+            s_Picking?.Dispose();
+            s_Picking = null;
 
             // Order matters: stop render-thread submits, shut down OpenVR (it may reference our
             // images until then), and only then destroy the textures.
@@ -240,9 +256,10 @@ namespace James.VREditor
             if (!s_HaveRenderPose) return; // nothing sensible to show before the first valid pose
 
             s_Input.Update(predict);
-            s_Locomotion.Update(dt, s_Input, s_Rig);   // moves the rig
+            s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.UsesStick(s_Input, Hand.Left), s_Manipulator.UsesStick(s_Input, Hand.Right));   // moves the rig
+            s_Manipulator.Update(dt, s_Input, s_Rig, s_Locomotion.Aiming);   // after, so held objects move with the user
             s_Rig.UpdateCameras(s_System);
-            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion);
+            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking);
             s_Rig.Render();
             // Exactly one pose per queued SUBMIT event, so the native side can pair them in order.
             VREditorNative.VRE_QueueFramePose(ref s_RenderPose);

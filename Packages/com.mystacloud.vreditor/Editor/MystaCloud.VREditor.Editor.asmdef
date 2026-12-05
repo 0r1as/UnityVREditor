@@ -1,6 +1,6 @@
 {
-    "name": "James.VREditor.Editor",
-    "rootNamespace": "James.VREditor",
+    "name": "MystaCloud.VREditor.Editor",
+    "rootNamespace": "MystaCloud.VREditor",
     "references": [],
     "includePlatforms": [
         "Editor"

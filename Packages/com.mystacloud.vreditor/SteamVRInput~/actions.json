@@ -15,12 +15,28 @@
       "type": "vector2"
     },
     {
-      "name": "/actions/vreditor/in/fly_boost",
+      "name": "/actions/vreditor/in/stick_click",
       "type": "boolean"
     },
     {
       "name": "/actions/vreditor/in/teleport_turn",
       "type": "vector2"
+    },
+    {
+      "name": "/actions/vreditor/in/select",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor/in/grab",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor/in/undo",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor/in/redo",
+      "type": "boolean"
     },
     {
       "name": "/actions/vreditor/out/haptic",
@@ -47,9 +63,13 @@
       "/actions/vreditor": "VR Editor",
       "/actions/vreditor/in/pose": "Hand Pose",
       "/actions/vreditor/in/fly": "Fly (left stick)",
-      "/actions/vreditor/in/fly_boost": "Fly Faster",
       "/actions/vreditor/in/teleport_turn": "Teleport / Snap Turn (right stick)",
-      "/actions/vreditor/out/haptic": "Haptic Pulse"
+      "/actions/vreditor/out/haptic": "Haptic Pulse",
+      "/actions/vreditor/in/select": "Select (trigger)",
+      "/actions/vreditor/in/grab": "Grab (grip)",
+      "/actions/vreditor/in/undo": "Undo",
+      "/actions/vreditor/in/redo": "Redo",
+      "/actions/vreditor/in/stick_click": "Stick click (fly boost / fine rotate)"
     }
   ]
 }

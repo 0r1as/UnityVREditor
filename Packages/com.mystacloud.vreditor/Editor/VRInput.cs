@@ -3,14 +3,27 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using Valve.VR;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     enum Hand { Left = 0, Right = 1 }
+
+    struct ButtonState
+    {
+        public bool Held;
+        public bool Pressed; // went down this frame
+
+        public void Set(bool held)
+        {
+            Pressed = held && !Held;
+            Held = held;
+        }
+    }
 
     struct HandState
     {
         public bool PoseValid;
         public Matrix4x4 TrackingPose; // tip pose in tracking space, Unity coordinates
+        public ButtonState Select, Grab, StickClick;
     }
 
     /// <summary>
@@ -22,7 +35,7 @@ namespace James.VREditor
         const string k_ManifestFolder = "SteamVRInput~";
         const string k_ActionSet = "/actions/vreditor";
 
-        ulong m_ActionSet, m_Pose, m_Fly, m_FlyBoost, m_TeleportTurn, m_Haptic;
+        ulong m_ActionSet, m_Pose, m_Fly, m_StickClick, m_TeleportTurn, m_Select, m_Grab, m_Undo, m_Redo, m_Haptic;
         readonly ulong[] m_HandSource = new ulong[2];
         readonly VRActiveActionSet_t[] m_ActiveSets = new VRActiveActionSet_t[1];
         bool m_LoggedUpdateError;
@@ -30,8 +43,9 @@ namespace James.VREditor
         public bool Ready { get; private set; }
         public readonly HandState[] Hands = new HandState[2];
         public Vector2 Fly;
-        public bool FlyBoost;
+        public bool FlyBoost => Hands[(int)Hand.Left].StickClick.Held;
         public Vector2 TeleportTurn;
+        public ButtonState Undo, Redo;
 
         /// <summary>Must be called after OpenVR.Init and before the first PollNextEvent.</summary>
         public static VRInput Create()
@@ -46,7 +60,7 @@ namespace James.VREditor
             var pkg = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(VRInput).Assembly);
             if (pkg == null)
             {
-                VRLog.Error("SteamVR Input: could not find the com.james.vreditor package path; controls disabled");
+                VRLog.Error("SteamVR Input: could not find the com.mystacloud.vreditor package path; controls disabled");
                 return false;
             }
             string manifest = Path.Combine(pkg.resolvedPath, k_ManifestFolder, "actions.json");
@@ -73,8 +87,12 @@ namespace James.VREditor
             bool ok = Handle(input.GetActionSetHandle(k_ActionSet, ref m_ActionSet), k_ActionSet)
                     & Handle(input.GetActionHandle(k_ActionSet + "/in/pose", ref m_Pose), "in/pose")
                     & Handle(input.GetActionHandle(k_ActionSet + "/in/fly", ref m_Fly), "in/fly")
-                    & Handle(input.GetActionHandle(k_ActionSet + "/in/fly_boost", ref m_FlyBoost), "in/fly_boost")
+                    & Handle(input.GetActionHandle(k_ActionSet + "/in/stick_click", ref m_StickClick), "in/stick_click")
                     & Handle(input.GetActionHandle(k_ActionSet + "/in/teleport_turn", ref m_TeleportTurn), "in/teleport_turn")
+                    & Handle(input.GetActionHandle(k_ActionSet + "/in/select", ref m_Select), "in/select")
+                    & Handle(input.GetActionHandle(k_ActionSet + "/in/grab", ref m_Grab), "in/grab")
+                    & Handle(input.GetActionHandle(k_ActionSet + "/in/undo", ref m_Undo), "in/undo")
+                    & Handle(input.GetActionHandle(k_ActionSet + "/in/redo", ref m_Redo), "in/redo")
                     & Handle(input.GetActionHandle(k_ActionSet + "/out/haptic", ref m_Haptic), "out/haptic")
                     & Handle(input.GetInputSourceHandle("/user/hand/left", ref m_HandSource[0]), "/user/hand/left")
                     & Handle(input.GetInputSourceHandle("/user/hand/right", ref m_HandSource[1]), "/user/hand/right");
@@ -96,7 +114,6 @@ namespace James.VREditor
         {
             Hands[0].PoseValid = Hands[1].PoseValid = false;
             Fly = TeleportTurn = Vector2.zero;
-            FlyBoost = false;
             if (!Ready) return;
 
             var input = OpenVR.Input;
@@ -105,16 +122,22 @@ namespace James.VREditor
             {
                 if (!m_LoggedUpdateError) VRLog.Error($"SteamVR Input: UpdateActionState failed: {err}");
                 m_LoggedUpdateError = true;
+                ReleaseButtons();
                 return;
             }
             m_LoggedUpdateError = false;
 
             Fly = ReadAnalog(input, m_Fly);
             TeleportTurn = ReadAnalog(input, m_TeleportTurn);
-            FlyBoost = ReadDigital(input, m_FlyBoost);
+            Undo.Set(ReadDigital(input, m_Undo));
+            Redo.Set(ReadDigital(input, m_Redo));
 
             for (int h = 0; h < 2; h++)
             {
+                Hands[h].Select.Set(ReadDigital(input, m_Select, m_HandSource[h]));
+                Hands[h].Grab.Set(ReadDigital(input, m_Grab, m_HandSource[h]));
+                Hands[h].StickClick.Set(ReadDigital(input, m_StickClick, m_HandSource[h]));
+
                 var pose = new InputPoseActionData_t();
                 err = input.GetPoseActionDataRelativeToNow(m_Pose, ETrackingUniverseOrigin.TrackingUniverseStanding, predictSeconds,
                     ref pose, (uint)Marshal.SizeOf(typeof(InputPoseActionData_t)), m_HandSource[h]);
@@ -123,6 +146,18 @@ namespace James.VREditor
                     Hands[h].PoseValid = true;
                     Hands[h].TrackingPose = VRCameraRig.ToUnity(pose.pose.mDeviceToAbsoluteTracking);
                 }
+            }
+        }
+
+        void ReleaseButtons()
+        {
+            Undo.Set(false);
+            Redo.Set(false);
+            for (int h = 0; h < 2; h++)
+            {
+                Hands[h].Select.Set(false);
+                Hands[h].Grab.Set(false);
+                Hands[h].StickClick.Set(false);
             }
         }
 
@@ -139,10 +174,10 @@ namespace James.VREditor
             return err == EVRInputError.None && d.bActive ? new Vector2(d.x, d.y) : Vector2.zero;
         }
 
-        static bool ReadDigital(CVRInput input, ulong action)
+        static bool ReadDigital(CVRInput input, ulong action, ulong source = OpenVR.k_ulInvalidInputValueHandle)
         {
             var d = new InputDigitalActionData_t();
-            var err = input.GetDigitalActionData(action, ref d, (uint)Marshal.SizeOf(typeof(InputDigitalActionData_t)), OpenVR.k_ulInvalidInputValueHandle);
+            var err = input.GetDigitalActionData(action, ref d, (uint)Marshal.SizeOf(typeof(InputDigitalActionData_t)), source);
             return err == EVRInputError.None && d.bActive && d.bState;
         }
     }

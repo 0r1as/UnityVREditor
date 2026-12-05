@@ -1,6 +1,6 @@
 using UnityEditor;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     static class VREditorMenu
     {

@@ -1,7 +1,8 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     /// <summary>
     /// Fly (left stick, along the left controller), snap turn (right stick X) and teleport
@@ -19,6 +20,9 @@ namespace James.VREditor
         const int k_ArcMaxSegments = 60;
         const float k_MinGroundNormalY = 0.7f;
 
+        readonly VRPicking m_Picking;
+        readonly Func<Transform, bool> m_IsHeld; // the arc passes through whatever the user is holding
+        readonly RaycastHit[] m_Hits = new RaycastHit[32];
         bool m_SnapArmed = true;
 
         public bool Aiming { get; private set; }
@@ -27,11 +31,31 @@ namespace James.VREditor
         public Vector3 TargetNormal { get; private set; } = Vector3.up;
         public readonly List<Vector3> ArcPoints = new List<Vector3>(k_ArcMaxSegments + 1);
 
-        public void Update(float dt, VRInput input, VRCameraRig rig)
+        public VRLocomotion(VRPicking picking, Func<Transform, bool> isHeld)
         {
-            Fly(dt, input, rig);
+            m_Picking = picking;
+            m_IsHeld = isHeld;
+        }
+
+        /// <param name="leftStickBusy">/<paramref name="rightStickBusy"/>: the stick is rotating a held object.</param>
+        public void Update(float dt, VRInput input, VRCameraRig rig, bool leftStickBusy, bool rightStickBusy)
+        {
+            if (!leftStickBusy) Fly(dt, input, rig);
+            if (rightStickBusy)
+            {
+                CancelTeleport();
+                return;
+            }
             SnapTurn(input, rig);
             Teleport(input, rig);
+        }
+
+        void CancelTeleport()
+        {
+            Aiming = false;
+            TargetValid = false;
+            ArcPoints.Clear();
+            m_SnapArmed = false; // don't turn when the stick is let go mid-deflection
         }
 
         void Fly(float dt, VRInput input, VRCameraRig rig)
@@ -92,6 +116,31 @@ namespace James.VREditor
 
         void ComputeArc(Matrix4x4 controllerWorld)
         {
+            ComputePhysicsArc(controllerWorld);
+
+            // A mesh without a collider may be in the way first.
+            if (!m_Picking.PathHitsColliderlessMesh(ArcPoints, m_IsHeld, out int start, out var mesh)) return;
+            ArcPoints.RemoveRange(start + 1, ArcPoints.Count - start - 1);
+            ArcPoints.Add(mesh.Point);
+            SetTarget(mesh.Point, mesh.Normal);
+        }
+
+        bool RaycastSegment(Vector3 from, Vector3 segment, out RaycastHit best)
+        {
+            best = default;
+            bool any = false;
+            int n = Physics.RaycastNonAlloc(from, segment.normalized, m_Hits, segment.magnitude, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                if ((any && m_Hits[i].distance >= best.distance) || m_IsHeld(m_Hits[i].collider.transform)) continue;
+                best = m_Hits[i];
+                any = true;
+            }
+            return any;
+        }
+
+        void ComputePhysicsArc(Matrix4x4 controllerWorld)
+        {
             ArcPoints.Clear();
             TargetValid = false;
 
@@ -106,7 +155,7 @@ namespace James.VREditor
                 v += k_Gravity * k_ArcStep * Vector3.down;
                 Vector3 seg = next - p;
 
-                if (Physics.Raycast(p, seg.normalized, out var hit, seg.magnitude, ~0, QueryTriggerInteraction.Ignore))
+                if (RaycastSegment(p, seg, out var hit))
                 {
                     ArcPoints.Add(hit.point);
                     SetTarget(hit.point, hit.normal);

@@ -1,15 +1,21 @@
 using System.Collections.Generic;
+using UnityEditor;
 using UnityEngine;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     /// <summary>
-    /// Controller boxes and the teleport arc, drawn with Graphics.DrawMesh into the eye cameras
+    /// Controllers, pointer rays, hover/selection boxes and the teleport arc, drawn with Graphics.DrawMesh into the eye cameras
     /// only: no GameObjects, so nothing shows in the Scene View, Hierarchy or saved scenes.
     /// </summary>
     sealed class VRVisuals
     {
         const float k_ArcWidth = 0.02f;
+        const float k_RayWidth = 0.002f, k_RayIdleLength = 3f;
+        const float k_LineWidthPerMeter = 0.002f, k_MinLineWidth = 0.001f; // constant apparent width
+        const int k_MaxSelectionBoxes = 50;
+        static readonly Color k_HoverColor = Color.white;
+        static readonly Color k_SelectedColor = new Color(1f, 0.45f, 0.05f);
         static readonly Color k_ControllerColor = new Color(0.85f, 0.85f, 0.9f);
         static readonly Color k_ValidColor = new Color(0.1f, 0.85f, 1f);
         static readonly Color k_InvalidColor = new Color(1f, 0.2f, 0.2f);
@@ -17,7 +23,7 @@ namespace James.VREditor
         readonly Mesh m_Cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
         readonly Mesh m_Cylinder = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
         readonly Mesh m_Arc;
-        readonly Material m_ControllerMat, m_ValidMat, m_InvalidMat;
+        readonly Material m_ControllerMat, m_ValidMat, m_InvalidMat, m_HoverMat, m_SelectedMat;
         readonly List<Vector3> m_Verts = new List<Vector3>();
         readonly List<int> m_Tris = new List<int>();
 
@@ -28,6 +34,8 @@ namespace James.VREditor
             m_ControllerMat = CreateMaterial(k_ControllerColor);
             m_ValidMat = CreateMaterial(k_ValidColor);
             m_InvalidMat = CreateMaterial(k_InvalidColor);
+            m_HoverMat = CreateMaterial(k_HoverColor);
+            m_SelectedMat = CreateMaterial(k_SelectedColor);
         }
 
         static Material CreateMaterial(Color color)
@@ -45,7 +53,7 @@ namespace James.VREditor
             return m;
         }
 
-        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion)
+        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking)
         {
             if (m_ControllerMat == null) return;
             var cams = rig.Cameras;
@@ -57,7 +65,11 @@ namespace James.VREditor
                 Matrix4x4 m = rig.TrackingToWorld(input.Hands[h].TrackingPose)
                               * Matrix4x4.TRS(new Vector3(0f, 0f, -0.06f), Quaternion.identity, new Vector3(0.03f, 0.03f, 0.12f));
                 DrawToEyes(m_Cube, m, m_ControllerMat, cams);
+
+                if (!manipulator.Holding && !(h == (int)Hand.Right && locomotion.Aiming))
+                    DrawPointer(rig, rig.TrackingToWorld(input.Hands[h].TrackingPose), (Hand)h, manipulator, picking);
             }
+            DrawSelection(rig, picking);
 
             if (locomotion.Aiming && locomotion.ArcPoints.Count >= 2)
             {
@@ -73,6 +85,56 @@ namespace James.VREditor
                     DrawToEyes(m_Cylinder, disc, mat, cams);
                 }
             }
+        }
+
+        void DrawPointer(VRCameraRig rig, Matrix4x4 hand, Hand which, VRManipulator manipulator, VRPicking picking)
+        {
+            Vector3 tip = hand.GetColumn(3);
+            Vector3 forward = ((Vector3)hand.GetColumn(2)).normalized;
+            bool hovering = manipulator.TryGetHover(which, out var hit);
+            float length = hovering ? hit.Distance : k_RayIdleLength;
+            DrawLine(tip, tip + forward * length, k_RayWidth, hovering ? m_HoverMat : m_ControllerMat, rig.Cameras);
+            if (!hovering) return;
+
+            Vector3 end = tip + forward * length;
+            float dot = Mathf.Max(0.005f, 0.008f * Vector3.Distance(end, rig.HeadWorldPosition));
+            DrawToEyes(m_Cube, Matrix4x4.TRS(end, Quaternion.LookRotation(forward), Vector3.one * dot), m_HoverMat, rig.Cameras);
+
+            var target = VRManipulator.SelectionTarget(hit.Object);
+            if (!Selection.Contains(target)) DrawBox(rig, picking, target, m_HoverMat);
+        }
+
+        void DrawSelection(VRCameraRig rig, VRPicking picking)
+        {
+            int drawn = 0;
+            foreach (var go in Selection.gameObjects)
+            {
+                if (!go.scene.IsValid()) continue; // an asset selected in the Project window
+                DrawBox(rig, picking, go, m_SelectedMat);
+                if (++drawn == k_MaxSelectionBoxes) break;
+            }
+        }
+
+        void DrawBox(VRCameraRig rig, VRPicking picking, GameObject go, Material mat)
+        {
+            if (!picking.TryGetLocalBounds(go, out var bounds)) return;
+            var toWorld = go.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            for (int bit = 1; bit < 8; bit <<= 1)
+            {
+                if ((i & bit) != 0) continue; // each of the 12 edges once
+                Vector3 a = toWorld.MultiplyPoint3x4(VRPicking.Corner(bounds, i));
+                Vector3 b = toWorld.MultiplyPoint3x4(VRPicking.Corner(bounds, i | bit));
+                float distance = Vector3.Distance((a + b) * 0.5f, rig.HeadWorldPosition);
+                DrawLine(a, b, Mathf.Max(k_MinLineWidth, k_LineWidthPerMeter * distance), mat, rig.Cameras);
+            }
+        }
+
+        void DrawLine(Vector3 a, Vector3 b, float width, Material mat, Camera[] cams)
+        {
+            Vector3 d = b - a;
+            if (d.sqrMagnitude < 1e-10f) return;
+            DrawToEyes(m_Cube, Matrix4x4.TRS((a + b) * 0.5f, Quaternion.LookRotation(d), new Vector3(width, width, d.magnitude)), mat, cams);
         }
 
         static void DrawToEyes(Mesh mesh, Matrix4x4 matrix, Material mat, Camera[] cams)
@@ -113,6 +175,8 @@ namespace James.VREditor
             if (m_ControllerMat) Object.DestroyImmediate(m_ControllerMat);
             if (m_ValidMat) Object.DestroyImmediate(m_ValidMat);
             if (m_InvalidMat) Object.DestroyImmediate(m_InvalidMat);
+            if (m_HoverMat) Object.DestroyImmediate(m_HoverMat);
+            if (m_SelectedMat) Object.DestroyImmediate(m_SelectedMat);
         }
     }
 }

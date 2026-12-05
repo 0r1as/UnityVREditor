@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     /// <summary>Bindings for libvreditor.so (Native/src/vreditor.cpp).</summary>
     static class VREditorNative

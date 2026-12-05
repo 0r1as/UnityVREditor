@@ -1,11 +1,11 @@
 using System;
 using UnityEditor;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     /// <summary>
     /// Start VR automatically when the editor opens (handy for scripted restarts). Either:
-    ///   Unity -projectPath P -force-vulkan -executeMethod James.VREditor.VREditorLauncher.StartVR
+    ///   Unity -projectPath P -force-vulkan -executeMethod MystaCloud.VREditor.VREditorLauncher.StartVR
     ///   Unity -projectPath P -force-vulkan -vreditor
     /// The session starts once the editor has finished loading/compiling, and is restarted
     /// after domain reloads until the user picks VR Editor/Stop (or the editor quits).
@@ -14,7 +14,7 @@ namespace James.VREditor
     public static class VREditorLauncher
     {
         public const string CommandLineFlag = "-vreditor";
-        const string k_AutoStartKey = "James.VREditor.AutoStart";
+        const string k_AutoStartKey = "MystaCloud.VREditor.AutoStart";
         const double k_SettleSeconds = 1.0;
 
         static double s_ReadySince = -1;

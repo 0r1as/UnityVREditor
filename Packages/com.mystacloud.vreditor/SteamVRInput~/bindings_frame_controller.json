@@ -1,0 +1,133 @@
+{
+  "controller_type": "frame_controller",
+  "name": "VR Editor default (frame_controller)",
+  "description": "Default VR Editor bindings",
+  "action_manifest_version": 0,
+  "category": "steamvr_input",
+  "bindings": {
+    "/actions/vreditor": {
+      "poses": [
+        {
+          "output": "/actions/vreditor/in/pose",
+          "path": "/user/hand/left/pose/tip"
+        },
+        {
+          "output": "/actions/vreditor/in/pose",
+          "path": "/user/hand/right/pose/tip"
+        }
+      ],
+      "haptics": [
+        {
+          "output": "/actions/vreditor/out/haptic",
+          "path": "/user/hand/left/output/haptic"
+        },
+        {
+          "output": "/actions/vreditor/out/haptic",
+          "path": "/user/hand/right/output/haptic"
+        }
+      ],
+      "sources": [
+        {
+          "path": "/user/hand/left/input/thumbstick",
+          "mode": "joystick",
+          "parameters": {},
+          "inputs": {
+            "position": {
+              "output": "/actions/vreditor/in/fly"
+            },
+            "click": {
+              "output": "/actions/vreditor/in/stick_click"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/thumbstick",
+          "mode": "joystick",
+          "parameters": {},
+          "inputs": {
+            "position": {
+              "output": "/actions/vreditor/in/teleport_turn"
+            },
+            "click": {
+              "output": "/actions/vreditor/in/stick_click"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/trigger",
+          "mode": "button",
+          "parameters": {
+            "click_activate_threshold": "0.55",
+            "click_deactivate_threshold": "0.45"
+          },
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/select"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/grip",
+          "mode": "button",
+          "parameters": {
+            "click_activate_threshold": "0.6",
+            "click_deactivate_threshold": "0.45"
+          },
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/grab"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/trigger",
+          "mode": "button",
+          "parameters": {
+            "click_activate_threshold": "0.55",
+            "click_deactivate_threshold": "0.45"
+          },
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/select"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/grip",
+          "mode": "button",
+          "parameters": {
+            "click_activate_threshold": "0.6",
+            "click_deactivate_threshold": "0.45"
+          },
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/grab"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/a",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/undo"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/b",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor/in/redo"
+            }
+          }
+        }
+      ],
+      "chords": [],
+      "skeleton": []
+    }
+  }
+}

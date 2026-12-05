@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace James.VREditor
+namespace MystaCloud.VREditor
 {
     static class VRLog
     {

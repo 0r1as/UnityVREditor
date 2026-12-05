@@ -8,4 +8,4 @@ reference/
 *.csproj
 *.sln
 *.slnx
-Packages/com.james.vreditor/Native/.build/
+Packages/com.mystacloud.vreditor/Native/.build/
