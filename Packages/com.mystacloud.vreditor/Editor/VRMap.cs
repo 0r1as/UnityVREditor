@@ -63,6 +63,14 @@ namespace MystaCloud.VREditor
 
         public bool Open { get; private set; }
 
+        /// <summary>Where the panel menu hangs: just under the map's near edge, tilting with it. Null while closed.</summary>
+        public Matrix4x4? MenuPose => Open && m_HavePose
+            ? m_BoxToWorld * Matrix4x4.Translate(new Vector3(0f, -m_BoxSize.y * 0.5f - VRMenuPanel.PanelSize.y * 0.5f - 0.01f, -m_BoxSize.z * 0.5f))
+            : (Matrix4x4?)null;
+
+        /// <summary>The scene changed: recompute what "everything" is.</summary>
+        public void InvalidateFit() => m_NextFit = 0;
+
         /// <summary>The right hand is pointing at or panning the map, so nothing else may use it.</summary>
         public bool UsesRightHand { get; private set; }
 

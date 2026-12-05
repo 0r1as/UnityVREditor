@@ -84,7 +84,7 @@ namespace MystaCloud.VREditor
             return hit.Object != null;
         }
 
-        public void Update(float dt, VRInput input, VRCameraRig rig, bool rightHandBusy)
+        public void Update(float dt, VRInput input, VRCameraRig rig, bool[] handBusy)
         {
             for (int h = 0; h < 2; h++)
             {
@@ -96,13 +96,13 @@ namespace MystaCloud.VREditor
 
             if (!Holding)
             {
-                UpdateHover(input, rightHandBusy);
+                UpdateHover(input, handBusy);
                 if (input.Undo.Pressed) { Undo.PerformUndo(); return; }
                 if (input.Redo.Pressed) { Undo.PerformRedo(); return; }
 
                 for (int h = 0; h < 2; h++)
                 {
-                    if (!input.Hands[h].PoseValid || (h == (int)Hand.Right && rightHandBusy)) continue;
+                    if (!input.Hands[h].PoseValid || handBusy[h]) continue;
                     if (input.Hands[h].Select.Pressed) Select(h);
                     if (input.Hands[h].Grab.Pressed && BeginGrab(h))
                     {
@@ -140,13 +140,13 @@ namespace MystaCloud.VREditor
 
         // --- Pointing and selecting
 
-        void UpdateHover(VRInput input, bool rightHandBusy)
+        void UpdateHover(VRInput input, bool[] handBusy)
         {
             // One hand per frame halves the cost of ray tests in big scenes.
             m_HoverHand = 1 - m_HoverHand;
             if (input.Hands[m_HoverHand].PoseValid) m_Picking.Raycast(HandRay(m_HoverHand), k_MaxDistance, out m_Hover[m_HoverHand]);
             for (int h = 0; h < 2; h++)
-                if (!input.Hands[h].PoseValid || (h == (int)Hand.Right && rightHandBusy))
+                if (!input.Hands[h].PoseValid || handBusy[h])
                     m_Hover[h] = default;
         }
 
@@ -365,6 +365,14 @@ namespace MystaCloud.VREditor
             foreach (var t in m_Targets)
                 sum += m_Picking.TryGetLocalBounds(t.gameObject, out var b) ? t.TransformPoint(b.center) : t.position;
             return sum / m_Targets.Length;
+        }
+
+        /// <summary>Let go of anything held, finishing its undo step (e.g. before the scene closes).</summary>
+        public void Release()
+        {
+            EndGrab();
+            m_Gripping[0] = m_Gripping[1] = false;
+            m_Hover[0] = m_Hover[1] = default;
         }
 
         void EndGrab()

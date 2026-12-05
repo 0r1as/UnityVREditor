@@ -58,7 +58,7 @@ namespace MystaCloud.VREditor
             return m;
         }
 
-        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map)
+        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map, VRPanelManager panels)
         {
             if (m_ControllerMat == null) return;
             var cams = rig.Cameras;
@@ -71,12 +71,13 @@ namespace MystaCloud.VREditor
                               * Matrix4x4.TRS(new Vector3(0f, 0f, -0.06f), Quaternion.identity, new Vector3(0.03f, 0.03f, 0.12f));
                 DrawToEyes(m_Cube, m, m_ControllerMat, cams);
 
-                if (!manipulator.Holding && !(h == (int)Hand.Right && (locomotion.Aiming || map.UsesRightHand)))
+                if (!manipulator.Holding && !panels.UsesHand((Hand)h) && !(h == (int)Hand.Right && (locomotion.Aiming || map.UsesRightHand)))
                     DrawPointer(rig, rig.TrackingToWorld(input.Hands[h].TrackingPose), (Hand)h, manipulator, picking);
             }
             DrawSelection(rig, picking);
             DrawPoints(rig, map);
             map.Draw(this, rig, input);
+            panels.Draw(this, rig, input);
 
             if (locomotion.Aiming && locomotion.ArcPoints.Count >= 2)
             {
@@ -137,6 +138,15 @@ namespace MystaCloud.VREditor
             Paint.Point => m_PointMat,
             _ => m_ControllerMat,
         };
+
+        static Mesh s_Quad;
+
+        /// <summary>A unit quad (front faces the viewer looking along +Z).</summary>
+        public void Quad(Matrix4x4 matrix, Material mat, Camera[] cams)
+        {
+            if (s_Quad == null) s_Quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            DrawToEyes(s_Quad, matrix, mat, cams);
+        }
 
         public void Line(Vector3 a, Vector3 b, float width, Paint paint, Camera[] cams) => DrawLine(a, b, width, MaterialOf(paint), cams);
 

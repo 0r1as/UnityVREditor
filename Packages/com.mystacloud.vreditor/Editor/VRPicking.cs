@@ -50,6 +50,9 @@ namespace MystaCloud.VREditor
             UnityEngine.Object.DestroyImmediate(m_Baked);
         }
 
+        /// <summary>Forget cached scene data (a different scene was opened).</summary>
+        public void Invalidate() => OnHierarchyChanged();
+
         void OnHierarchyChanged()
         {
             m_Dirty = true;

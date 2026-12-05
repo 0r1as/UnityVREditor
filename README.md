@@ -31,6 +31,10 @@ progress: you can move around the scene and select, move, rotate and scale objec
 | Right stick up/down on the map | Zoom |
 | Right grip on the map, drag | Move the map around |
 | Save point button | Save where you stand and face (per scene). On a flag on the map: delete it |
+| Right trigger on Project / Hierarchy (under the map) | Open or close that panel |
+| Point at a panel + trigger | Click (open folders and scenes, select objects, expand the tree) |
+| Point at a panel + that hand's stick | Scroll |
+| Grip on a panel | Move it |
 
 Button names per controller:
 

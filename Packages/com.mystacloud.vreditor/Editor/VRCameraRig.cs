@@ -193,19 +193,23 @@ namespace MystaCloud.VREditor
         }
 
         /// <summary>Destroys rigs left behind by a previous domain (their C# owner is gone).</summary>
+        /// <summary>Hidden objects of ours left by a previous domain (e.g. after a failed Stop).</summary>
         public static void DestroyOrphans()
         {
+            static bool Ours(Object o, params string[] prefixes) =>
+                o != null && (o.hideFlags & HideFlags.DontSave) != 0 && System.Array.Exists(prefixes, o.name.StartsWith);
+
             foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>())
-                if (go != null && go.name == "VREditorRig" && go.transform.parent == null && (go.hideFlags & HideFlags.DontSave) != 0)
+                if (go != null && go.transform.parent == null && Ours(go, "VREditorRig", "VREditorPanel_"))
                     Object.DestroyImmediate(go);
+            foreach (var ps in Resources.FindObjectsOfTypeAll<UnityEngine.UIElements.PanelSettings>())
+                if (Ours(ps, "VREditorPanelSettings_")) Object.DestroyImmediate(ps);
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
-                if (m != null && m.name == "VREditorVisual" && (m.hideFlags & HideFlags.DontSave) != 0)
-                    Object.DestroyImmediate(m);
+                if (Ours(m, "VREditorVisual", "VREditorPanel", "VREditorMap")) Object.DestroyImmediate(m);
             foreach (var mesh in Resources.FindObjectsOfTypeAll<Mesh>())
-                if (mesh != null && mesh.name == "VREditorTeleportArc" && (mesh.hideFlags & HideFlags.DontSave) != 0)
-                    Object.DestroyImmediate(mesh);
+                if (Ours(mesh, "VREditorTeleportArc", "VREditorBakedSkin")) Object.DestroyImmediate(mesh);
             foreach (var rt in Resources.FindObjectsOfTypeAll<RenderTexture>())
-                if (rt != null && rt.name.StartsWith("VREditorEye") && (rt.hideFlags & HideFlags.DontSave) != 0)
+                if (Ours(rt, "VREditorEye", "VREditorPanel_"))
                 {
                     rt.Release();
                     Object.DestroyImmediate(rt);

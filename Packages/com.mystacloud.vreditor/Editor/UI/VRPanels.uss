@@ -1,0 +1,99 @@
+/* VR panels: big, high-contrast text for reading at arm's length. */
+.vre-panel {
+    font-size: 28px;
+    color: rgb(225, 225, 225);
+    background-color: rgb(40, 40, 40);
+    flex-grow: 1;
+}
+.vre-titlebar {
+    flex-direction: row;
+    align-items: center;
+    height: 72px;
+    padding-left: 20px;
+    padding-right: 8px;
+    background-color: rgb(28, 28, 28);
+    border-bottom-width: 2px;
+    border-bottom-color: rgb(70, 70, 70);
+}
+.vre-title {
+    flex-grow: 1;
+    font-size: 32px;
+    -unity-font-style: bold;
+}
+.vre-button {
+    font-size: 26px;
+    height: 56px;
+    min-width: 56px;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-left: 6px;
+    border-radius: 6px;
+    background-color: rgb(70, 70, 70);
+    color: rgb(230, 230, 230);
+    border-width: 0;
+}
+.vre-button:hover { background-color: rgb(95, 95, 95); }
+.vre-button:active { background-color: rgb(58, 121, 187); }
+.vre-close { min-width: 64px; font-size: 32px; }
+.vre-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 8px 12px;
+    background-color: rgb(34, 34, 34);
+}
+.vre-crumb {
+    font-size: 26px;
+    height: 48px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin: 2px;
+    border-radius: 4px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    color: rgb(140, 190, 255);
+}
+.vre-crumb:hover { background-color: rgb(70, 70, 70); }
+.vre-row {
+    flex-direction: row;
+    align-items: center;
+    height: 60px;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+.vre-row:hover { background-color: rgb(62, 62, 62); }
+.vre-row-icon { width: 40px; height: 40px; margin-right: 16px; flex-shrink: 0; }
+.vre-row-label { flex-grow: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vre-dim { color: rgb(150, 150, 150); }
+.vre-dialog {
+    position: absolute;
+    left: 0; right: 0; top: 0; bottom: 0;
+    background-color: rgba(0, 0, 0, 0.75);
+    align-items: center;
+    justify-content: center;
+}
+.vre-dialog-box {
+    width: 80%;
+    padding: 32px;
+    border-radius: 10px;
+    background-color: rgb(52, 52, 52);
+}
+.vre-dialog-buttons { flex-direction: row; justify-content: flex-end; margin-top: 28px; }
+/* Bigger hit targets for controller rays. */
+.vre-panel .unity-scroller--vertical { width: 36px; }
+.vre-panel .unity-tree-view__item { height: 60px; }
+.vre-panel .unity-tree-view__item-toggle { width: 40px; height: 40px; }
+.vre-panel .unity-collection-view__item--selected { background-color: rgb(44, 93, 135); }
+/* Dark scrollbars (the default runtime theme's are light). */
+.vre-panel .unity-scroller { background-color: rgb(34, 34, 34); }
+.vre-panel .unity-base-slider__tracker { background-color: rgb(34, 34, 34); border-width: 0; }
+.vre-panel .unity-base-slider__dragger { background-color: rgb(95, 95, 95); border-width: 0; border-radius: 6px; }
+.vre-panel .unity-repeat-button { background-color: rgb(34, 34, 34); border-width: 0; }
+.vre-panel .unity-scroller__low-button, .vre-panel .unity-scroller__high-button { display: none; }
+.vre-menu { flex-direction: row; justify-content: space-around; align-items: center; background-color: rgb(30, 30, 30); }
+.vre-menu .vre-button { flex-grow: 1; margin: 6px; font-size: 30px; height: 64px; }
+.vre-button.vre-on { background-color: rgb(44, 93, 135); }
+/* Expand arrows: big and light enough to see and hit. */
+.vre-panel .unity-tree-view__item-toggle { width: 44px; height: 44px; margin-right: 4px; }
+.vre-panel .unity-toggle__checkmark { width: 32px; height: 32px; -unity-background-image-tint-color: rgb(210, 210, 210); }
+.vre-panel .unity-tree-view__item-indent { width: 30px; }

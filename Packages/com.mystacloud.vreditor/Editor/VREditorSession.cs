@@ -35,6 +35,8 @@ namespace MystaCloud.VREditor
         static VRPicking s_Picking;
         static VRManipulator s_Manipulator;
         static VRMap s_Map;
+        static VRPanelManager s_Panels;
+        static readonly bool[] s_HandFree = new bool[2], s_HandBusy = new bool[2];
         static CommandBuffer s_SubmitCmd;
         static readonly TrackedDevicePose_t[] s_Poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
         static ulong s_LastVsyncFrame = ulong.MaxValue;
@@ -66,9 +68,19 @@ namespace MystaCloud.VREditor
             {
                 if (s == PlayModeStateChange.ExitingEditMode) Stop("entering Play Mode");
             };
-            EditorSceneManager.sceneClosing += (scene, removing) => Stop($"scene '{scene.name}' closing");
-            EditorSceneManager.newSceneCreated += (scene, setup, mode) => Stop("new scene created");
-            EditorSceneManager.activeSceneChangedInEditMode += (from, to) => Stop("active scene changed");
+            // VR keeps running across scene changes (the rig and panels are HideAndDontSave, outside any scene).
+            EditorSceneManager.sceneClosing += (scene, removing) => s_Manipulator?.Release(); // finish a grab's undo step first
+            EditorSceneManager.sceneOpened += (scene, mode) => OnScenesChanged();
+            EditorSceneManager.newSceneCreated += (scene, setup, mode) => OnScenesChanged();
+            EditorSceneManager.activeSceneChangedInEditMode += (from, to) => OnScenesChanged();
+        }
+
+        static void OnScenesChanged()
+        {
+            if (!IsRunning) return;
+            s_Manipulator?.Release();
+            s_Picking?.Invalidate();
+            s_Map?.InvalidateFit();
         }
 
         public static void Start()
@@ -151,6 +163,7 @@ namespace MystaCloud.VREditor
             s_Manipulator = new VRManipulator(s_Picking);
             s_Locomotion = new VRLocomotion(s_Picking, s_Manipulator.IsHeld);
             s_Map = new VRMap(s_Picking);
+            s_Panels = new VRPanelManager(s_Picking);
             s_Visuals = new VRVisuals();
             ReadDisplayTiming();
             VREditorNative.VRE_SetEyeTextures(rig.LeftTexture.GetNativeTexturePtr(), rig.RightTexture.GetNativeTexturePtr(), k_FlipY ? 1 : 0);
@@ -189,6 +202,9 @@ namespace MystaCloud.VREditor
             try { s_Manipulator?.Dispose(); }
             catch (Exception e) { VRLog.Error($"Ending the current grab failed: {e.Message}"); }
             s_Manipulator = null;
+            try { s_Panels?.Dispose(); }
+            catch (Exception e) { VRLog.Error($"Closing panels failed: {e.Message}"); }
+            s_Panels = null;
             s_Map?.Dispose();
             s_Map = null;
             s_Picking?.Dispose();
@@ -260,12 +276,19 @@ namespace MystaCloud.VREditor
             if (!s_HaveRenderPose) return; // nothing sensible to show before the first valid pose
 
             s_Input.Update(predict);
-            s_Map.Update(dt, s_Input, s_Rig, !s_Manipulator.Holding && !s_Locomotion.Aiming);   // may teleport
-            s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.UsesStick(s_Input, Hand.Left),
-                s_Manipulator.UsesStick(s_Input, Hand.Right) || s_Map.UsesRightHand);   // moves the rig
-            s_Manipulator.Update(dt, s_Input, s_Rig, s_Locomotion.Aiming || s_Map.UsesRightHand);   // after, so held objects move with the user
+            // Input order: panels, map, locomotion, manipulator; each skips hands an earlier one is using.
+            s_HandFree[0] = !s_Manipulator.Holding;
+            s_HandFree[1] = !s_Manipulator.Holding && !s_Locomotion.Aiming;
+            s_Panels.Update(dt, s_Input, s_Rig, s_HandFree, s_Map.MenuPose);
+            bool leftOnPanel = s_Panels.UsesHand(Hand.Left), rightOnPanel = s_Panels.UsesHand(Hand.Right);
+            s_Map.Update(dt, s_Input, s_Rig, s_HandFree[1] && !rightOnPanel);   // may teleport
+            s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.UsesStick(s_Input, Hand.Left) || leftOnPanel,
+                s_Manipulator.UsesStick(s_Input, Hand.Right) || s_Map.UsesRightHand || rightOnPanel);
+            s_HandBusy[0] = leftOnPanel;
+            s_HandBusy[1] = s_Locomotion.Aiming || s_Map.UsesRightHand || rightOnPanel;   // moves the rig
+            s_Manipulator.Update(dt, s_Input, s_Rig, s_HandBusy);   // after, so held objects move with the user
             s_Rig.UpdateCameras(s_System);
-            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map);
+            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map, s_Panels);
             s_Rig.Render();
             // Exactly one pose per queued SUBMIT event, so the native side can pair them in order.
             VREditorNative.VRE_QueueFramePose(ref s_RenderPose);
