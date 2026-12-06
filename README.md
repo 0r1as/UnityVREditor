@@ -21,10 +21,11 @@ progress: you can move around the scene and select, move, rotate and scale objec
 | Left stick | Fly where the left controller points (click and hold for 4x speed) |
 | Right stick left/right | Turn 45 degrees |
 | Right stick forward, then release | Teleport |
-| Trigger | Select what you point at (again: the exact part of a prefab) |
-| Hold grip | Grab, move and rotate |
+| Trigger | Select the object you point at (the outline shows it: a prefab, LOD group, or a group of parts). Again: its parent, and on up; past the top, the exact part |
+| Hold grip | Grab what you point at, move and rotate it (if it's inside the selection, the selection moves) |
 | Hold grip + that hand's trigger | Object stays put; that hand's stick turns it in 15° steps from where it started (hold to repeat). Click and hold the stick in to turn smoothly; the next plain push snaps back onto the 15° steps |
 | Hold both grips | Scale and rotate with both hands |
+| Hold right trigger (on an object, or on nothing to use the selection) | Fine move: right stick forward/back/left/right (snapped to the world axis you face), left stick up/down; click a stick for 5x. One undo step per hold. A tap without moving still selects / climbs / deselects |
 | Right A / right B | Undo / redo |
 | Map button | Open/close the map above your left hand |
 | Right trigger on the map | Teleport there, or to a saved point (yellow flag) |

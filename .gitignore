@@ -9,3 +9,4 @@ reference/
 *.sln
 *.slnx
 Packages/com.mystacloud.vreditor/Native/.build/
+Builds/

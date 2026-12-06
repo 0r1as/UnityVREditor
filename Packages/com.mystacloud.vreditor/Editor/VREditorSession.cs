@@ -277,8 +277,8 @@ namespace MystaCloud.VREditor
 
             s_Input.Update(predict);
             // Input order: panels, map, locomotion, manipulator; each skips hands an earlier one is using.
-            s_HandFree[0] = !s_Manipulator.Holding;
-            s_HandFree[1] = !s_Manipulator.Holding && !s_Locomotion.Aiming;
+            s_HandFree[0] = !s_Manipulator.Holding && !s_Manipulator.Nudging;
+            s_HandFree[1] = !s_Manipulator.Holding && !s_Manipulator.Nudging && !s_Locomotion.Aiming;
             s_Panels.Update(dt, s_Input, s_Rig, s_HandFree, s_Map.MenuPose);
             bool leftOnPanel = s_Panels.UsesHand(Hand.Left), rightOnPanel = s_Panels.UsesHand(Hand.Right);
             s_Map.Update(dt, s_Input, s_Rig, s_HandFree[1] && !rightOnPanel);   // may teleport

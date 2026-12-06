@@ -108,8 +108,8 @@ namespace MystaCloud.VREditor
             float dot = Mathf.Max(0.005f, 0.008f * Vector3.Distance(end, rig.HeadWorldPosition));
             DrawToEyes(m_Cube, Matrix4x4.TRS(end, Quaternion.LookRotation(forward), Vector3.one * dot), m_HoverMat, rig.Cameras);
 
-            var target = VRManipulator.SelectionTarget(hit.Object);
-            if (!Selection.Contains(target)) DrawBox(rig, picking, target, m_HoverMat);
+            // Outline what a grip would grab: the selection (already outlined) or the best guess.
+            if (!VRManipulator.IsInSelection(hit.Object)) DrawBox(rig, picking, VRManipulator.SelectionTarget(hit.Object), m_HoverMat);
         }
 
         // Saved teleport points in the scene: a short post with a cube showing the facing direction.

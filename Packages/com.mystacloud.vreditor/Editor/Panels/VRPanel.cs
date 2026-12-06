@@ -13,8 +13,8 @@ namespace MystaCloud.VREditor
     /// </summary>
     class VRPanel : IDisposable
     {
-        const string k_ThemePath = "Packages/com.mystacloud.vreditor/Editor/UI/VRPanelTheme.tss";
-        const string k_StylePath = "Packages/com.mystacloud.vreditor/Editor/UI/VRPanels.uss";
+        static string k_ThemePath => VRPaths.Asset("Editor/UI/VRPanelTheme.tss");
+        static string k_StylePath => VRPaths.Asset("Editor/UI/VRPanels.uss");
         public const float PixelsPerMetre = 1600f;
 
         readonly GameObject m_Go;

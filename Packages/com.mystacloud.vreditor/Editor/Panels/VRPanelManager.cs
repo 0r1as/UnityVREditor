@@ -14,7 +14,7 @@ namespace MystaCloud.VREditor
     {
         public const string Project = "project", Hierarchy = "hierarchy", Inspector = "inspector";
 
-        const string k_ShaderPath = "Packages/com.mystacloud.vreditor/Editor/Shaders/Panel.shader";
+        static string k_ShaderPath => VRPaths.Asset("Editor/Shaders/Panel.shader");
         const string k_LayoutPref = "MystaCloud.VREditor.PanelLayout";
         const float k_MaxDistance = 20f;
         const float k_ScrollLinesPerSecond = 14f, k_StickDeadzone = 0.15f;

@@ -27,12 +27,12 @@ namespace MystaCloud.VREditor
     }
 
     /// <summary>
-    /// SteamVR Input: loads SteamVRInput~/actions.json and reads the VR Editor actions each frame.
+    /// SteamVR Input: loads SteamVRInput/actions.json and reads the VR Editor actions each frame.
     /// If anything fails the view keeps running; only the controls are disabled.
     /// </summary>
     sealed class VRInput
     {
-        const string k_ManifestFolder = "SteamVRInput~";
+        const string k_ManifestFolder = "SteamVRInput";
         const string k_ActionSet = "/actions/vreditor";
 
         ulong m_ActionSet, m_Pose, m_Fly, m_StickClick, m_TeleportTurn, m_Select, m_Grab, m_Undo, m_Redo, m_Map, m_SavePoint, m_Haptic;
@@ -57,13 +57,7 @@ namespace MystaCloud.VREditor
 
         bool Init()
         {
-            var pkg = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(VRInput).Assembly);
-            if (pkg == null)
-            {
-                VRLog.Error("SteamVR Input: could not find the com.mystacloud.vreditor package path; controls disabled");
-                return false;
-            }
-            string manifest = Path.Combine(pkg.resolvedPath, k_ManifestFolder, "actions.json");
+            string manifest = VRPaths.Full(Path.Combine(k_ManifestFolder, "actions.json"));
             if (!File.Exists(manifest))
             {
                 VRLog.Error($"SteamVR Input: action manifest missing at {manifest}; controls disabled");

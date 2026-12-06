@@ -13,7 +13,7 @@ namespace MystaCloud.VREditor
     /// </summary>
     sealed class VRMap : IDisposable
     {
-        const string k_ShaderPath = "Packages/com.mystacloud.vreditor/Editor/Shaders/MapClip.shader";
+        static string k_ShaderPath => VRPaths.Asset("Editor/Shaders/MapClip.shader");
         const string k_ShaderName = "Hidden/VREditor/MapClip";
 
         const float k_BoxWidth = 0.4f;                        // metres in your hand, longest side

@@ -148,19 +148,19 @@ namespace MystaCloud.VREditor
             }
         }
 
-        /// <summary>Puts the user where the active Scene View camera is, facing the same way, with the physical floor at world y = 0.</summary>
+        /// <summary>Puts the user's eyes where the Scene View camera is (including its height), facing the same way.</summary>
         void PlaceOrigin(Vector3 headPos, Quaternion headRot)
         {
             var sv = SceneView.lastActiveSceneView;
-            Vector3 target = sv != null ? sv.camera.transform.position : Vector3.zero;
-            float targetYaw = sv != null ? sv.camera.transform.eulerAngles.y : 0f;
+            if (sv == null && SceneView.sceneViews.Count > 0) sv = SceneView.sceneViews[0] as SceneView;
+            Vector3 target = sv != null && sv.camera != null ? sv.camera.transform.position : new Vector3(0f, headPos.y, 0f);
+            float targetYaw = sv != null && sv.camera != null ? sv.camera.transform.eulerAngles.y : 0f;
 
             var rigRot = Quaternion.Euler(0f, targetYaw - headRot.eulerAngles.y, 0f);
-            var headFlat = new Vector3(headPos.x, 0f, headPos.z);
-            var rigPos = new Vector3(target.x, 0f, target.z) - rigRot * headFlat;
+            var rigPos = target - rigRot * headPos; // the head (tracking space) lands exactly on the camera
 
             m_Root.transform.SetPositionAndRotation(rigPos, rigRot);
-            VRLog.Info($"Rig origin placed at {rigPos} yaw {rigRot.eulerAngles.y:F0} (from Scene View camera; floor = world y 0, 1 unit = 1 m)");
+            VRLog.Info($"Rig placed: eyes at {target} yaw {targetYaw:F0} ({(sv != null ? "Scene View camera" : "no Scene View open")}), floor at world y {rigPos.y:F2}");
         }
 
         public void Render()
