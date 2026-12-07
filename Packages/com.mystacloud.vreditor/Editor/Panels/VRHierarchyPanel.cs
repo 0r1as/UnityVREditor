@@ -11,16 +11,29 @@ namespace MystaCloud.VREditor
     /// <summary>
     /// The open scenes' objects as a tree, kept in sync with Unity's selection both ways.
     /// "Go to" teleports you in front of the selected object.
+    /// Built on a flat ListView (indent + arrow drawn here) rather than UI Toolkit's TreeView, which
+    /// doesn't exist at runtime before Unity 2022.2 and changed its API after that.
     /// </summary>
     sealed class VRHierarchyPanel : VRPanel
     {
         const double k_RebuildDelay = 0.3; // hierarchyChanged can fire many times in a row
         const float k_GoToMinDistance = 2f;
+        const float k_Indent = 34f;
+
+        sealed class Row
+        {
+            public int Id;
+            public GameObject Go;      // null for a scene header
+            public string SceneName;
+            public int Depth;
+            public bool HasChildren;
+        }
 
         readonly VRPicking m_Picking;
-        readonly TreeView m_Tree;
+        readonly ListView m_List;
+        readonly List<Row> m_Rows = new List<Row>();
         readonly Dictionary<Object, int> m_Ids = new Dictionary<Object, int>();
-        readonly Dictionary<int, Object> m_Objects = new Dictionary<int, Object>();
+        readonly Dictionary<string, int> m_SceneIds = new Dictionary<string, int>();
         readonly HashSet<int> m_Expanded = new HashSet<int>();
         int m_NextId = 1;
         double m_RebuildAt = 0;
@@ -33,36 +46,21 @@ namespace MystaCloud.VREditor
             if (Root == null) return;
             Root.Add(BuildTitleBar("Hierarchy", MakeButton("Go to", GoToSelection)));
 
-            m_Tree = new TreeView
+            m_List = new ListView
             {
                 fixedItemHeight = 60,
                 selectionType = SelectionType.Multiple,
-                makeItem = () =>
-                {
-                    var label = new Label();
-                    label.AddToClassList("vre-row-label");
-                    return label;
-                },
-                bindItem = (element, index) =>
-                {
-                    var label = (Label)element;
-                    var data = m_Tree.GetItemDataForIndex<Object>(index);
-                    var go = data as GameObject;
-                    bool isScene = ReferenceEquals(data, null);
-                    // A destroyed object (scene just closed) until the next rebuild: show nothing.
-                    label.text = isScene ? SceneName(m_Tree.GetIdForIndex(index)) : go != null ? go.name : "";
-                    label.EnableInClassList("vre-dim", go != null && !go.activeInHierarchy);
-                    label.style.unityFontStyleAndWeight = isScene ? FontStyle.Bold : FontStyle.Normal;
-                },
+                itemsSource = m_Rows,
+                makeItem = MakeRow,
+                bindItem = BindRow,
             };
-            m_Tree.style.flexGrow = 1;
-            m_Tree.selectionChanged += OnTreeSelectionChanged;
-            m_Tree.itemExpandedChanged += args =>
-            {
-                if (args.isExpanded) m_Expanded.Add(args.id);
-                else m_Expanded.Remove(args.id);
-            };
-            Root.Add(m_Tree);
+            m_List.style.flexGrow = 1;
+#if UNITY_2022_2_OR_NEWER
+            m_List.selectionChanged += OnListSelectionChanged;
+#else
+            m_List.onSelectionChange += OnListSelectionChanged;
+#endif
+            Root.Add(m_List);
 
             EditorApplication.hierarchyChanged += ScheduleRebuild;
             Selection.selectionChanged += OnUnitySelectionChanged;
@@ -101,7 +99,50 @@ namespace MystaCloud.VREditor
             }
         }
 
-        // --- Tree
+        // --- Rows
+
+        VisualElement MakeRow()
+        {
+            var row = new VisualElement();
+            row.AddToClassList("vre-tree-row");
+            var arrow = new Label();
+            arrow.AddToClassList("vre-tree-arrow");
+            // The arrow opens/closes without selecting the row.
+            arrow.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (arrow.userData is int id) Toggle(id);
+                e.StopPropagation();
+            });
+            arrow.RegisterCallback<PointerUpEvent>(e => e.StopPropagation());
+            row.Add(arrow);
+            var label = new Label();
+            label.AddToClassList("vre-row-label");
+            row.Add(label);
+            return row;
+        }
+
+        void BindRow(VisualElement element, int index)
+        {
+            if (index < 0 || index >= m_Rows.Count) return;
+            var r = m_Rows[index];
+            var arrow = (Label)element[0];
+            var label = (Label)element[1];
+            element.style.paddingLeft = r.Depth * k_Indent;
+            arrow.text = r.HasChildren ? (m_Expanded.Contains(r.Id) ? "▼" : "▶") : "";
+            arrow.userData = r.HasChildren ? (object)r.Id : null;
+            bool isScene = r.Go is null;
+            // A destroyed object (scene just closed) until the next rebuild: show nothing.
+            label.text = isScene ? r.SceneName : r.Go != null ? r.Go.name : "";
+            label.EnableInClassList("vre-dim", r.Go != null && !r.Go.activeInHierarchy);
+            label.style.unityFontStyleAndWeight = isScene ? FontStyle.Bold : FontStyle.Normal;
+        }
+
+        void Toggle(int id)
+        {
+            if (!m_Expanded.Remove(id)) m_Expanded.Add(id);
+            Rebuild();
+            m_SelectionDirty = true;
+        }
 
         int IdOf(Object o)
         {
@@ -110,25 +151,17 @@ namespace MystaCloud.VREditor
                 id = m_NextId++;
                 m_Ids[o] = id;
             }
-            m_Objects[id] = o;
             return id;
         }
 
-        readonly Dictionary<int, string> m_SceneNames = new Dictionary<int, string>();
-        readonly Dictionary<string, int> m_SceneIds = new Dictionary<string, int>();
-
-        string SceneName(int id) => m_SceneNames.TryGetValue(id, out var n) ? n : "";
-
         void Rebuild()
         {
-            m_Objects.Clear();
             foreach (var dead in m_Ids.Keys.Where(o => o == null).ToList()) m_Ids.Remove(dead);
-            var roots = new List<TreeViewItemData<Object>>();
+            m_Rows.Clear();
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {
                 var scene = SceneManager.GetSceneAt(i);
                 if (!scene.isLoaded) continue;
-                var children = scene.GetRootGameObjects().Where(Visible).Select(Item).ToList();
                 string key = string.IsNullOrEmpty(scene.path) ? "untitled:" + i : scene.path;
                 if (!m_SceneIds.TryGetValue(key, out int sceneId))
                 {
@@ -136,53 +169,62 @@ namespace MystaCloud.VREditor
                     m_SceneIds[key] = sceneId;
                     m_Expanded.Add(sceneId); // scenes start open
                 }
-                m_SceneNames[sceneId] = string.IsNullOrEmpty(scene.name) ? "Untitled" : scene.name;
-                roots.Add(new TreeViewItemData<Object>(sceneId, null, children));
+                var roots = scene.GetRootGameObjects().Where(Visible).ToList();
+                m_Rows.Add(new Row
+                {
+                    Id = sceneId,
+                    SceneName = string.IsNullOrEmpty(scene.name) ? "Untitled" : scene.name,
+                    HasChildren = roots.Count > 0,
+                });
+                if (m_Expanded.Contains(sceneId))
+                    foreach (var go in roots) AddRows(go, 1);
             }
-            m_Tree.SetRootItems(roots);
-            m_Tree.Rebuild();
-            foreach (int id in m_Expanded.ToList())
-                if (m_Objects.ContainsKey(id) || m_SceneNames.ContainsKey(id))
-                    m_Tree.ExpandItem(id, false, false);
-            m_Tree.RefreshItems();
+            m_List.RefreshItems();
+        }
+
+        void AddRows(GameObject go, int depth)
+        {
+            int id = IdOf(go);
+            bool hasChildren = false;
+            foreach (Transform child in go.transform)
+                if (Visible(child.gameObject)) { hasChildren = true; break; }
+            m_Rows.Add(new Row { Id = id, Go = go, Depth = depth, HasChildren = hasChildren });
+            if (!hasChildren || !m_Expanded.Contains(id)) return;
+            foreach (Transform child in go.transform)
+                if (Visible(child.gameObject)) AddRows(child.gameObject, depth + 1);
         }
 
         static bool Visible(GameObject go) => (go.hideFlags & HideFlags.HideInHierarchy) == 0;
 
-        TreeViewItemData<Object> Item(GameObject go)
-        {
-            var children = new List<TreeViewItemData<Object>>();
-            foreach (Transform child in go.transform)
-                if (Visible(child.gameObject)) children.Add(Item(child.gameObject));
-            return new TreeViewItemData<Object>(IdOf(go), go, children);
-        }
-
         // --- Selection
 
-        void OnTreeSelectionChanged(IEnumerable<object> items)
+        void OnListSelectionChanged(IEnumerable<object> items)
         {
             if (m_Syncing) return;
-            var gos = items.OfType<GameObject>().ToArray();
+            var gos = items.OfType<Row>().Select(r => r.Go).Where(g => g != null).ToArray();
             Undo.IncrementCurrentGroup();
             Selection.objects = gos;
         }
 
         void SyncFromUnity()
         {
-            var ids = new List<int>();
+            // Open the parents so the selection is visible.
+            bool opened = false;
             foreach (var go in Selection.gameObjects)
             {
-                if (!go.scene.IsValid() || !m_Ids.TryGetValue(go, out int id)) continue;
-                ids.Add(id);
-                // Open the parents so the selection is visible.
+                if (!go.scene.IsValid()) continue;
                 for (var t = go.transform.parent; t != null; t = t.parent)
-                    if (m_Ids.TryGetValue(t.gameObject, out int pid) && m_Expanded.Add(pid))
-                        m_Tree.ExpandItem(pid, false, false);
+                    opened |= m_Expanded.Add(IdOf(t.gameObject));
             }
+            if (opened) Rebuild();
+
+            var selected = new HashSet<GameObject>(Selection.gameObjects);
+            var indices = new List<int>();
+            for (int i = 0; i < m_Rows.Count; i++)
+                if (m_Rows[i].Go != null && selected.Contains(m_Rows[i].Go)) indices.Add(i);
             m_Syncing = true;
-            m_Tree.RefreshItems();
-            m_Tree.SetSelectionByIdWithoutNotify(ids);
-            if (ids.Count > 0) m_Tree.ScrollToItemById(ids[0]);
+            m_List.SetSelectionWithoutNotify(indices);
+            if (indices.Count > 0) m_List.ScrollToItem(indices[0]);
             m_Syncing = false;
         }
 

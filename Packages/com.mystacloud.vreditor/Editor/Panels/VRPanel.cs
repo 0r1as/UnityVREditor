@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -29,9 +30,33 @@ namespace MystaCloud.VREditor
         public readonly Vector2Int Pixels;
         public Matrix4x4 PoseInRig = Matrix4x4.identity; // centre and rotation, relative to the rig root
         public Matrix4x4? WorldPose;                      // set instead for panels attached to something (the map menu)
+        /// <summary>Show only the top part of the panel (0..1); the keyboard shrinks to its text line this way.</summary>
+        public float VisibleFraction = 1f;
 
         /// <summary>The panel's close button was pressed.</summary>
         public event Action<VRPanel> CloseRequested;
+
+        /// <summary>The panel wants text typed (the manager opens the VR keyboard).</summary>
+        public event Action<VRPanel, VRTextRequest> TextRequested;
+
+        /// <summary>Open the VR keyboard for <paramref name="text"/>; <paramref name="commit"/> gets the result on Done.</summary>
+        public void RequestText(string title, string text, Action<string> commit, Action<string> changed = null) =>
+            TextRequested?.Invoke(this, new VRTextRequest { Title = title, Text = text, Commit = commit, Changed = changed });
+
+        /// <summary>Raised to place a new instance of a prefab or model in the scene (from the Project panel).</summary>
+        public event Action<VRPanel, GameObject> PlaceRequested;
+
+        protected void RequestPlace(GameObject asset) => PlaceRequested?.Invoke(this, asset);
+
+        /// <summary>Raised to pick something in the scene by pointing at it.</summary>
+        public event Action<VRPanel, VRScenePickRequest> ScenePickRequested;
+
+        protected void RequestScenePick(VRScenePickRequest request) => ScenePickRequested?.Invoke(this, request);
+
+        /// <summary>Raised when what was being typed into is gone (another object selected): close the keyboard.</summary>
+        public event Action<VRPanel> TextCancelled;
+
+        protected void CancelText() => TextCancelled?.Invoke(this);
 
         /// <summary>Set by the manager: the camera rig, for panels that move you (Go to).</summary>
         public VRCameraRig Rig { get; set; }
@@ -77,6 +102,7 @@ namespace MystaCloud.VREditor
             {
                 if (style != null) Root.styleSheets.Add(style);
                 Root.AddToClassList("vre-panel");
+                Root.userData = this;
             }
             else
             {
@@ -98,8 +124,48 @@ namespace MystaCloud.VREditor
         /// <summary>Called every VR frame while open.</summary>
         public virtual void Tick() { }
 
+        // --- Keeping texture panels updated in Edit Mode on older Unity
+
+        static bool s_LookedForOldLoop;
+        static Action s_UpdateRuntimePanels, s_RepaintOffscreenPanels;
+
+        /// <summary>
+        /// Call once per VR frame, before rendering. Unity 6's UI Toolkit updates and repaints panels that
+        /// draw into a texture in Edit Mode too. Before that (2021.3, 2022.3) only the Play Mode loop does it,
+        /// through internal UIElementsRuntimeUtility.UpdateRuntimePanels / RepaintOffscreenPanels, so on those
+        /// versions we call them ourselves. Found by reflection, so no version #if is needed.
+        /// </summary>
+        public static void UpdateTexturePanels()
+        {
+            if (!s_LookedForOldLoop)
+            {
+                s_LookedForOldLoop = true;
+                var type = typeof(PanelSettings).Assembly.GetType("UnityEngine.UIElements.UIElementsRuntimeUtility");
+                var repaint = type?.GetMethod("RepaintOffscreenPanels", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+                var update = type?.GetMethod("UpdateRuntimePanels", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+                if (repaint != null && update != null)
+                {
+                    s_UpdateRuntimePanels = (Action)Delegate.CreateDelegate(typeof(Action), update);
+                    s_RepaintOffscreenPanels = (Action)Delegate.CreateDelegate(typeof(Action), repaint);
+                    VRLog.Info("Older UI Toolkit: VR panels are updated and repainted by the VR Editor");
+                }
+            }
+            s_UpdateRuntimePanels?.Invoke();
+            s_RepaintOffscreenPanels?.Invoke();
+        }
+
+        // The visible quad: the whole panel, or its top VisibleFraction (top edge stays where it is).
         public Matrix4x4 WorldMatrix(Transform rigRoot) =>
-            (WorldPose ?? rigRoot.localToWorldMatrix * PoseInRig) * Matrix4x4.Scale(new Vector3(Size.x, Size.y, 1f));
+            (WorldPose ?? rigRoot.localToWorldMatrix * PoseInRig)
+            * Matrix4x4.TRS(new Vector3(0f, Size.y * (1f - VisibleFraction) * 0.5f, 0f), Quaternion.identity, new Vector3(Size.x, Size.y * VisibleFraction, 1f));
+
+        /// <summary>The VR panel a UI element belongs to (null if none).</summary>
+        public static VRPanel Of(VisualElement e)
+        {
+            for (; e != null; e = e.parent)
+                if (e.userData is VRPanel p) return p;
+            return null;
+        }
 
         /// <summary>Title bar with the title, optional extra buttons and a close button.</summary>
         protected VisualElement BuildTitleBar(string title, params Button[] extra)
@@ -138,12 +204,12 @@ namespace MystaCloud.VREditor
 
             Vector3 local = world.inverse.MultiplyPoint3x4(ray.GetPoint(distance));
             if (Mathf.Abs(local.x) > 0.5f || Mathf.Abs(local.y) > 0.5f) return false;
-            pixel = new Vector2((local.x + 0.5f) * Pixels.x, (0.5f - local.y) * Pixels.y);
+            pixel = new Vector2((local.x + 0.5f) * Pixels.x, (0.5f - local.y) * Pixels.y * VisibleFraction);
             return true;
         }
 
         public Vector3 PixelToWorld(Transform rigRoot, Vector2 pixel) =>
-            WorldMatrix(rigRoot).MultiplyPoint3x4(new Vector3(pixel.x / Pixels.x - 0.5f, 0.5f - pixel.y / Pixels.y, 0f));
+            WorldMatrix(rigRoot).MultiplyPoint3x4(new Vector3(pixel.x / Pixels.x - 0.5f, 0.5f - pixel.y / (Pixels.y * VisibleFraction), 0f));
 
         // --- Pointer events
 

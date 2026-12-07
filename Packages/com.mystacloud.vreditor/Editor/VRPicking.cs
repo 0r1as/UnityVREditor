@@ -76,15 +76,15 @@ namespace MystaCloud.VREditor
             }
         }
 
-        /// <summary>Nearest selectable object along the ray.</summary>
-        public bool Raycast(Ray ray, float maxDistance, out PickHit best)
+        /// <summary>Nearest selectable object along the ray, skipping anything under <paramref name="ignore"/>.</summary>
+        public bool Raycast(Ray ray, float maxDistance, out PickHit best, Transform ignore = null)
         {
             best = new PickHit { Distance = maxDistance };
             RefreshRenderers();
 
             m_Candidates.Clear();
             foreach (var r in m_Renderers)
-                if (IsActive(r) && r.bounds.IntersectRay(ray, out float d) && d < maxDistance)
+                if (IsActive(r) && r.bounds.IntersectRay(ray, out float d) && d < maxDistance && (ignore == null || !r.transform.IsChildOf(ignore)))
                     m_Candidates.Add((d, r));
             m_Candidates.Sort((a, b) => a.distance.CompareTo(b.distance));
 
@@ -93,7 +93,7 @@ namespace MystaCloud.VREditor
                 if (distance > best.Distance) break; // everything further starts behind the best hit
                 if (IsSelectable(r.gameObject)) TestMesh(ray, r, ref best);
             }
-            TestPhysics(ray, ref best);
+            TestPhysics(ray, ref best, ignore);
             return best.Object != null;
         }
 
@@ -168,7 +168,9 @@ namespace MystaCloud.VREditor
             if (!m_Dirty) return;
             m_Dirty = false;
             m_Renderers.Clear();
-            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>())
+#pragma warning disable CS0618 // the sort-mode overload is deprecated in newer Unity 6, but the only one in 2021.3-6.0
+            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+#pragma warning restore CS0618
                 if (r is MeshRenderer || r is SkinnedMeshRenderer)
                     m_Renderers.Add(r);
         }
@@ -204,7 +206,7 @@ namespace MystaCloud.VREditor
         }
 
         // Only terrain, so invisible colliders don't block selection; everything if mesh tests are unavailable.
-        void TestPhysics(Ray ray, ref PickHit best)
+        void TestPhysics(Ray ray, ref PickHit best, Transform ignore)
         {
             int n = Physics.RaycastNonAlloc(ray, m_PhysicsHits, best.Distance, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
@@ -213,6 +215,7 @@ namespace MystaCloud.VREditor
                 // By name: the Terrain module may be disabled in the user's project.
                 if (s_IntersectRayMesh != null && h.collider.GetType().Name != "TerrainCollider") continue;
                 if (h.distance >= best.Distance || !IsSelectable(h.collider.gameObject)) continue;
+                if (ignore != null && h.collider.transform.IsChildOf(ignore)) continue;
                 best = new PickHit { Object = h.collider.gameObject, Point = h.point, Normal = h.normal, Distance = h.distance };
             }
         }

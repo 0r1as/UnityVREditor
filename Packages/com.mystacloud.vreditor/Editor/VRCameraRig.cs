@@ -168,12 +168,15 @@ namespace MystaCloud.VREditor
             for (int eye = 0; eye < 2; eye++)
             {
                 var cam = m_Cameras[eye];
-                var rt = m_Targets[eye];
-                var req = new RenderPipeline.StandardRequest { destination = rt };
+#if UNITY_2022_2_OR_NEWER
+                var req = new RenderPipeline.StandardRequest { destination = m_Targets[eye] };
                 if (RenderPipeline.SupportsRenderRequest(cam, req))
+                {
                     RenderPipeline.SubmitRenderRequest(cam, req);
-                else
-                    cam.Render();
+                    continue;
+                }
+#endif
+                cam.Render(); // renders into cam.targetTexture (the eye target)
             }
         }
 

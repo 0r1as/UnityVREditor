@@ -16,8 +16,10 @@ namespace MystaCloud.VREditor
         public const string CommandLineFlag = "-vreditor";
         const string k_AutoStartKey = "MystaCloud.VREditor.AutoStart";
         const double k_SettleSeconds = 1.0;
+        const double k_HeadsetRetrySeconds = 3.0, k_HeadsetWaitSeconds = 180.0;
 
         static double s_ReadySince = -1;
+        static double s_WaitingSince = -1, s_NextRetry;
 
         static VREditorLauncher()
         {
@@ -48,6 +50,7 @@ namespace MystaCloud.VREditor
         static void Arm()
         {
             s_ReadySince = -1;
+            s_WaitingSince = -1;
             EditorApplication.update -= WaitThenStart;
             EditorApplication.update += WaitThenStart;
         }
@@ -65,14 +68,38 @@ namespace MystaCloud.VREditor
             if (s_ReadySince < 0) { s_ReadySince = now; return; }
             if (now - s_ReadySince < k_SettleSeconds) return;
 
-            EditorApplication.update -= WaitThenStart;
-            VREditorSession.Start();
-            if (!VREditorSession.IsRunning)
+            if (s_WaitingSince >= 0 && now < s_NextRetry) return;
+
+            VREditorSession.Start(quietIfNoHeadset: true);
+            if (VREditorSession.IsRunning)
             {
-                // Don't retry on every reload; the reason is already logged by Start().
-                SessionState.SetBool(k_AutoStartKey, false);
-                VRLog.Error("Automatic VR start failed; fix the error above and use VR Editor/Start");
+                if (s_WaitingSince >= 0) VRLog.Info("Headset connected");
+                EditorApplication.update -= WaitThenStart;
+                return;
             }
+            if (VREditorSession.LastStartWaitingForHeadset)
+            {
+                // SteamVR is up but the headset isn't connected yet (e.g. a wireless headset still
+                // pairing after SteamVR started): keep trying quietly for a while.
+                if (s_WaitingSince < 0)
+                {
+                    s_WaitingSince = now;
+                    VRLog.Warn("Waiting for the headset to connect to SteamVR; VR starts as soon as it does");
+                }
+                if (now - s_WaitingSince < k_HeadsetWaitSeconds)
+                {
+                    s_NextRetry = now + k_HeadsetRetrySeconds;
+                    return;
+                }
+                EditorApplication.update -= WaitThenStart;
+                SessionState.SetBool(k_AutoStartKey, false);
+                VRLog.Error($"No headset connected to SteamVR after {k_HeadsetWaitSeconds:F0} s. Connect it, then use VR Editor/Start");
+                return;
+            }
+            EditorApplication.update -= WaitThenStart;
+            // Don't retry on every reload; the reason is already logged by Start().
+            SessionState.SetBool(k_AutoStartKey, false);
+            VRLog.Error("Automatic VR start failed; fix the error above and use VR Editor/Start");
         }
     }
 }

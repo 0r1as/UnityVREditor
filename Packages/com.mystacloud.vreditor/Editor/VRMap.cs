@@ -349,8 +349,9 @@ namespace MystaCloud.VREditor
 
             DrawScene(cams);
 
-            // Box outline
+            // Box outline: only when the map shader is unavailable, so there's something to see
             var box = new Bounds(Vector3.zero, m_BoxSize);
+            if (m_Material == null)
             for (int i = 0; i < 8; i++)
             for (int bit = 1; bit < 8; bit <<= 1)
                 if ((i & bit) == 0)

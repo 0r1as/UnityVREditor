@@ -20,6 +20,7 @@ namespace MystaCloud.VREditor
         const float k_ScrollLinesPerSecond = 14f, k_StickDeadzone = 0.15f;
         const float k_OpenDistance = 0.8f, k_OpenSideAngle = 45f;
         const float k_NudgeOn = 0.7f, k_NudgeOff = 0.3f, k_NudgeRepeatDelay = 0.4f, k_NudgeRepeat = 0.12f;
+        const float k_KeyboardTilt = 35f, k_KeyboardGap = 0.03f;
 
         [Serializable] class LayoutEntry { public string id; public Vector3 position; public Quaternion rotation; }
         [Serializable] class Layout { public List<LayoutEntry> panels = new List<LayoutEntry>(); }
@@ -42,6 +43,14 @@ namespace MystaCloud.VREditor
         readonly HandState[] m_Hands = new HandState[2];
         readonly Shader m_Shader;
         VRMenuPanel m_Menu;
+        VRKeyboardPanel m_Keyboard;
+        VRPanel m_KeyboardOwner; // the panel whose field is being typed into
+        int m_LastClickHand = (int)Hand.Right; // the hand whose trigger release made the latest click
+
+        /// <summary>A panel asked to place a prefab or model; the int is the hand that clicked.</summary>
+        public event Action<GameObject, int> PlaceRequested;
+        /// <summary>A panel asked to pick something in the scene; the int is the hand that clicked.</summary>
+        public event Action<VRScenePickRequest, int> ScenePickRequested;
         VRCameraRig m_Rig;
         bool m_Restored;
 
@@ -59,6 +68,8 @@ namespace MystaCloud.VREditor
             m_Open.Clear();
             if (m_Menu != null) DisposePanel(m_Menu);
             m_Menu = null;
+            if (m_Keyboard != null) DisposePanel(m_Keyboard);
+            m_Keyboard = null;
         }
 
         /// <summary>This hand is pointing at, clicking or moving a panel.</summary>
@@ -98,13 +109,61 @@ namespace MystaCloud.VREditor
             }
             panel.Rig = m_Rig;
             panel.CloseRequested += Close;
+            panel.TextRequested += OpenKeyboard;
+            panel.PlaceRequested += (p, asset) => PlaceRequested?.Invoke(asset, m_LastClickHand);
+            panel.ScenePickRequested += (p, request) => ScenePickRequested?.Invoke(request, m_LastClickHand);
+            panel.TextCancelled += p => { if (p == m_KeyboardOwner) CloseKeyboard(); };
             panel.PoseInRig = saved != null ? Matrix4x4.TRS(saved.position, saved.rotation, Vector3.one) : DefaultPose(id);
             m_Open[id] = panel;
             SaveLayout();
         }
 
+        // --- The keyboard
+
+        /// <summary>Opens the keyboard just below <paramref name="from"/>, tilted like a laptop keyboard.</summary>
+        void OpenKeyboard(VRPanel from, VRTextRequest request)
+        {
+            if (m_Rig == null) return;
+            CloseKeyboard(); // a new request replaces (cancels) an open one
+            var kb = new VRKeyboardPanel(request);
+            if (!kb.Valid)
+            {
+                kb.Dispose();
+                VRLog.Error("Could not open the VR keyboard");
+                return;
+            }
+            kb.Rig = m_Rig;
+            kb.Finished += CloseKeyboard;
+
+            Vector2 size = VRKeyboardPanel.PanelSize;
+            float tilt = k_KeyboardTilt * Mathf.Deg2Rad;
+            // Top edge just under the panel's bottom edge; the keyboard leans back (top away from you).
+            var offset = new Vector3(0f, -from.Size.y * 0.5f - k_KeyboardGap - size.y * 0.5f * Mathf.Cos(tilt), -size.y * 0.5f * Mathf.Sin(tilt));
+            Matrix4x4 fromPose = from.WorldPose.HasValue ? m_Rig.Root.worldToLocalMatrix * from.WorldPose.Value : from.PoseInRig;
+            kb.PoseInRig = fromPose * Matrix4x4.TRS(offset, Quaternion.Euler(k_KeyboardTilt, 0f, 0f), Vector3.one);
+            m_Keyboard = kb;
+            m_KeyboardOwner = from;
+        }
+
+        void CloseKeyboard()
+        {
+            if (m_Keyboard == null) return;
+            var kb = m_Keyboard;
+            m_Keyboard = null;
+            m_KeyboardOwner = null;
+            kb.ReleaseKeys(); // give the real keyboard back now, not after the delayed dispose
+            for (int h = 0; h < 2; h++)
+                if (m_Hands[h].Hover == kb || m_Hands[h].Pressed == kb || m_Hands[h].Dragging == kb)
+                    m_Hands[h] = default;
+            // Usually closed from the keyboard's own key handling: dispose after it returns.
+            EditorApplication.delayCall += () => DisposePanel(kb);
+        }
+
+        public bool KeyboardOpen => m_Keyboard != null;
+
         void Close(VRPanel panel)
         {
+            if (panel == m_KeyboardOwner) CloseKeyboard();
             for (int h = 0; h < 2; h++)
                 if (m_Hands[h].Hover == panel || m_Hands[h].Pressed == panel || m_Hands[h].Dragging == panel)
                     m_Hands[h] = default;
@@ -166,6 +225,7 @@ namespace MystaCloud.VREditor
 
             UpdateMenu(menuPose);
             foreach (var p in m_Open.Values) p.Tick();
+            VRPanel.UpdateTexturePanels();
 
             for (int h = 0; h < 2; h++)
             {
@@ -200,6 +260,7 @@ namespace MystaCloud.VREditor
         {
             if (m_Menu != null && m_Menu.WorldPose != null) yield return m_Menu;
             foreach (var p in m_Open.Values) yield return p;
+            if (m_Keyboard != null) yield return m_Keyboard;
         }
 
         void UpdateHand(int h, float dt, VRInput input, VRCameraRig rig, Matrix4x4 handPose)
@@ -211,6 +272,7 @@ namespace MystaCloud.VREditor
             // Moving a panel: it follows the hand until the grip is let go.
             if (state.Dragging != null)
             {
+                m_Keyboard?.SetHand(h, null, false, dt);
                 if (!hand.Grab.Held)
                 {
                     state.Dragging = null;
@@ -239,11 +301,16 @@ namespace MystaCloud.VREditor
             state.Pixel = pixel;
             state.Distance = best;
 
+            // The keyboard reads each hand itself (both hands type at once).
+            bool onKeyboard = hover != null && hover == m_Keyboard;
+            if (m_Keyboard != null && m_Keyboard.SetHand(h, onKeyboard ? pixel : (Vector2?)null, hand.Select.Held, dt))
+                input.Pulse((Hand)h, 0.012f, 0.35f);
+
             // A press keeps going to the panel it started on, even if the ray slides off.
-            var target = state.Pressed ?? hover;
+            var target = state.Pressed ?? (onKeyboard ? null : hover);
             if (target != null && (hover == target)) target.PointerMove(pixel);
 
-            if (hover != null && hand.Select.Pressed)
+            if (hover != null && !onKeyboard && hand.Select.Pressed)
             {
                 state.Pressed = hover;
                 hover.PointerDown(pixel);
@@ -251,6 +318,7 @@ namespace MystaCloud.VREditor
             }
             if (state.Pressed != null && !hand.Select.Held)
             {
+                m_LastClickHand = h;
                 state.Pressed.PointerUp(state.Pressed == hover ? pixel : new Vector2(-10000f, -10000f));
                 state.Pressed = null;
             }
@@ -305,6 +373,7 @@ namespace MystaCloud.VREditor
         void ReleaseHand(int h)
         {
             ref var state = ref m_Hands[h];
+            m_Keyboard?.SetHand(h, null, false, 0f);
             state.Pressed?.PointerUp(new Vector2(-10000f, -10000f));
             state.Hover?.PointerExit();
             if (state.Dragging != null) SaveLayout();
@@ -323,6 +392,7 @@ namespace MystaCloud.VREditor
                     mat = new Material(m_Shader) { name = "VREditorPanel", hideFlags = HideFlags.HideAndDontSave, mainTexture = p.Texture };
                     m_Materials[p] = mat;
                 }
+                mat.SetFloat("_Visible", p.VisibleFraction);
                 visuals.Quad(p.WorldMatrix(rig.Root), mat, rig.Cameras);
             }
 

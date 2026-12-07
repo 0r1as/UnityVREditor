@@ -24,6 +24,12 @@ namespace MystaCloud.VREditor
         public bool PoseValid;
         public Matrix4x4 TrackingPose; // tip pose in tracking space, Unity coordinates
         public ButtonState Select, Grab, StickClick;
+        // The tracked device driving this hand's pose, and its raw pose (render models are placed
+        // in this space, not the tip's). DeviceIndex is k_unTrackedDeviceIndexInvalid if unknown.
+        public uint DeviceIndex;
+        public bool DevicePoseValid;
+        public Matrix4x4 DevicePose;   // tracking space, Unity coordinates
+        public ulong Source;           // /user/hand/left or right input source handle
     }
 
     /// <summary>
@@ -106,9 +112,11 @@ namespace MystaCloud.VREditor
             return false;
         }
 
-        public void Update(float predictSeconds)
+        /// <param name="devicePoses">This frame's GetDeviceToAbsoluteTrackingPose result (same prediction).</param>
+        public void Update(float predictSeconds, TrackedDevicePose_t[] devicePoses)
         {
             Hands[0].PoseValid = Hands[1].PoseValid = false;
+            Hands[0].DevicePoseValid = Hands[1].DevicePoseValid = false;
             Fly = TeleportTurn = Vector2.zero;
             if (!Ready) return;
 
@@ -144,7 +152,29 @@ namespace MystaCloud.VREditor
                     Hands[h].PoseValid = true;
                     Hands[h].TrackingPose = VRCameraRig.ToUnity(pose.pose.mDeviceToAbsoluteTracking);
                 }
+                Hands[h].Source = m_HandSource[h];
+                Hands[h].DeviceIndex = err == EVRInputError.None && pose.bActive ? DeviceOf(input, pose.activeOrigin, h) : OpenVR.k_unTrackedDeviceIndexInvalid;
+                uint d = Hands[h].DeviceIndex;
+                if (d < devicePoses.Length && devicePoses[d].bPoseIsValid)
+                {
+                    Hands[h].DevicePoseValid = true;
+                    Hands[h].DevicePose = VRCameraRig.ToUnity(devicePoses[d].mDeviceToAbsoluteTracking);
+                }
             }
+        }
+
+        readonly ulong[] m_OriginCache = new ulong[2];
+        readonly uint[] m_DeviceCache = { OpenVR.k_unTrackedDeviceIndexInvalid, OpenVR.k_unTrackedDeviceIndexInvalid };
+
+        uint DeviceOf(CVRInput input, ulong origin, int hand)
+        {
+            if (origin == OpenVR.k_ulInvalidInputValueHandle) return OpenVR.k_unTrackedDeviceIndexInvalid;
+            if (origin == m_OriginCache[hand]) return m_DeviceCache[hand];
+            var info = new InputOriginInfo_t();
+            var err = input.GetOriginTrackedDeviceInfo(origin, ref info, (uint)Marshal.SizeOf(typeof(InputOriginInfo_t)));
+            m_OriginCache[hand] = origin;
+            m_DeviceCache[hand] = err == EVRInputError.None ? info.trackedDeviceIndex : OpenVR.k_unTrackedDeviceIndexInvalid;
+            return m_DeviceCache[hand];
         }
 
         void ReleaseButtons()

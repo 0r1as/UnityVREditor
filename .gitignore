@@ -1,4 +1,3 @@
-reference/
 [Ll]ibrary/
 [Tt]emp/
 [Ll]ogs/
@@ -9,4 +8,4 @@ reference/
 *.sln
 *.slnx
 Packages/com.mystacloud.vreditor/Native/.build/
-Builds/
+Packages/com.mystacloud.vreditor/Native/.build-windows/

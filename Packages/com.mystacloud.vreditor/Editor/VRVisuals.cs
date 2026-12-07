@@ -30,6 +30,8 @@ namespace MystaCloud.VREditor
         readonly Material m_ControllerMat, m_ValidMat, m_InvalidMat, m_HoverMat, m_SelectedMat, m_PointMat;
         readonly List<Vector3> m_Verts = new List<Vector3>();
         readonly List<int> m_Tris = new List<int>();
+        readonly VRControllerModels m_ControllerModels = new VRControllerModels();
+        readonly List<VRControllerModels.DrawPart> m_Parts = new List<VRControllerModels.DrawPart>();
 
         public VRVisuals()
         {
@@ -58,20 +60,45 @@ namespace MystaCloud.VREditor
             return m;
         }
 
-        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map, VRPanelManager panels)
+        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map, VRPanelManager panels, VRPlacer placer, VRScenePicker scenePicker)
         {
             if (m_ControllerMat == null) return;
             var cams = rig.Cameras;
+            m_ControllerModels.Update(input);
 
             for (int h = 0; h < 2; h++)
             {
                 if (!input.Hands[h].PoseValid) continue;
-                // Box behind the tip pose: 3 x 3 x 12 cm, front face at the tip.
-                Matrix4x4 m = rig.TrackingToWorld(input.Hands[h].TrackingPose)
-                              * Matrix4x4.TRS(new Vector3(0f, 0f, -0.06f), Quaternion.identity, new Vector3(0.03f, 0.03f, 0.12f));
-                DrawToEyes(m_Cube, m, m_ControllerMat, cams);
+                if (input.Hands[h].DevicePoseValid && m_ControllerModels.GetParts(h, input, m_Parts))
+                {
+                    // The controller's own SteamVR model, placed at the device's raw pose.
+                    Matrix4x4 device = rig.TrackingToWorld(input.Hands[h].DevicePose);
+                    foreach (var part in m_Parts)
+                        DrawToEyes(part.Mesh, device * part.Local, part.Material, cams);
+                }
+                else
+                {
+                    // Fallback until the model has loaded: box behind the tip pose, 3 x 3 x 12 cm.
+                    Matrix4x4 m = rig.TrackingToWorld(input.Hands[h].TrackingPose)
+                                  * Matrix4x4.TRS(new Vector3(0f, 0f, -0.06f), Quaternion.identity, new Vector3(0.03f, 0.03f, 0.12f));
+                    DrawToEyes(m_Cube, m, m_ControllerMat, cams);
+                }
 
-                if (!manipulator.Holding && !panels.UsesHand((Hand)h) && !(h == (int)Hand.Right && (locomotion.Aiming || map.UsesRightHand)))
+                if (scenePicker.UsesHand((Hand)h))
+                {
+                    // Picking for an object field: green over something it accepts, red otherwise.
+                    bool ok = scenePicker.Target != null;
+                    Line(scenePicker.RayStart, scenePicker.RayEnd, k_RayWidth, ok ? Paint.Valid : scenePicker.Hit ? Paint.Invalid : Paint.Controller, cams);
+                    if (ok && scenePicker.TargetObject != null) DrawBox(rig, picking, scenePicker.TargetObject, m_ValidMat);
+                }
+                else if (placer.UsesHand((Hand)h))
+                {
+                    // Placing: a ray to where it rests, and a ring on the surface.
+                    var paint = placer.OnSurface ? Paint.Valid : Paint.Controller;
+                    Line(placer.RayStart, placer.Point, k_RayWidth, paint, cams);
+                    if (placer.OnSurface) Disc(placer.Point + placer.Normal * 0.003f, placer.Normal, 0.12f, Paint.Valid, cams);
+                }
+                else if (!manipulator.Holding && !panels.UsesHand((Hand)h) && !(h == (int)Hand.Right && (locomotion.Aiming || map.UsesRightHand)))
                     DrawPointer(rig, rig.TrackingToWorld(input.Hands[h].TrackingPose), (Hand)h, manipulator, picking);
             }
             DrawSelection(rig, picking);
@@ -225,6 +252,7 @@ namespace MystaCloud.VREditor
 
         public void Destroy()
         {
+            m_ControllerModels.Destroy();
             Object.DestroyImmediate(m_Arc);
             if (m_ControllerMat) Object.DestroyImmediate(m_ControllerMat);
             if (m_ValidMat) Object.DestroyImmediate(m_ValidMat);

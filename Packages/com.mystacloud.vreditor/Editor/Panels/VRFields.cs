@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -51,12 +52,15 @@ namespace MystaCloud.VREditor
     }
 
     /// <summary>
-    /// A number you change by holding the trigger on it and moving the ray left/right.
-    /// The step grows with the value, so both 0.01 and 10000 are comfortable; integers snap.
+    /// A number. Tap it (trigger down and up without moving) to type a value on the VR keyboard;
+    /// hold the trigger and move the ray left/right to drag it. The step grows with the value, so
+    /// both 0.01 and 10000 are comfortable; integers snap.
     /// </summary>
     sealed class VRDragNumber : VisualElement, IVRField, IVRNudge
     {
-        const float k_PixelsPerStep = VRPanel.PixelsPerMetre / 100f; // one step per centimetre of ray movement
+        const float k_PixelsPerStep = VRPanel.PixelsPerMetre / 50f;   // one step per 2 cm of ray movement on the panel
+        const float k_DragThreshold = VRPanel.PixelsPerMetre / 80f;   // 1.25 cm before a press becomes a drag
+        const double k_RelativeStep = 0.002, k_TapSeconds = 0.6;
 
         readonly Func<double> m_Get;
         readonly Action<double> m_Set;
@@ -64,11 +68,20 @@ namespace MystaCloud.VREditor
         readonly double m_MinStep;
         readonly string m_UndoName;
         readonly Label m_Value;
-        double m_StartValue, m_Step;
+        double m_StartValue, m_Step, m_PressTime;
         float m_StartX;
-        bool m_Dragging;
+        bool m_Pressed, m_Dragging;
 
         public bool Dragging => m_Dragging;
+
+        /// <summary>Limits (material ranges); values outside are clamped.</summary>
+        public double Min = double.NegativeInfinity, Max = double.PositiveInfinity;
+
+        double Clamp(double v) => Math.Min(Max, Math.Max(Min, v));
+
+        /// <summary>Shown on the keyboard when typing (set from the row's label).</summary>
+        public string Title { get; set; }
+        readonly string m_Axis;
 
         public VRDragNumber(string axis, Func<double> get, Action<double> set, bool integer, string undoName, double minStep = 0.01)
         {
@@ -77,6 +90,7 @@ namespace MystaCloud.VREditor
             m_Set = set;
             m_Integer = integer;
             m_UndoName = undoName;
+            m_Axis = axis;
             AddToClassList("vre-number");
             if (!string.IsNullOrEmpty(axis))
             {
@@ -95,45 +109,87 @@ namespace MystaCloud.VREditor
             Refresh();
         }
 
-        double StepFor(double value) => m_Integer ? 1.0 : Math.Max(Math.Abs(value) * 0.01, m_MinStep);
+        double StepFor(double value) => m_Integer ? 1.0 : Math.Max(Math.Abs(value) * k_RelativeStep, m_MinStep);
 
+        // A press becomes a drag only once the ray has moved; released before that, it's a tap.
         void OnDown(PointerDownEvent e)
         {
-            m_StartValue = m_Get();
-            m_Step = StepFor(m_StartValue);
+            m_Pressed = true;
+            m_PressTime = EditorApplication.timeSinceStartup;
             m_StartX = e.position.x;
-            m_Dragging = true;
             this.CapturePointer(e.pointerId);
             AddToClassList("vre-number--active");
-            VRUndoGroup.Begin(m_UndoName);
             e.StopPropagation();
         }
 
         void OnMove(PointerMoveEvent e)
         {
+            if (m_Pressed && !m_Dragging && Mathf.Abs(e.position.x - m_StartX) >= k_DragThreshold)
+            {
+                m_Dragging = true;
+                m_StartX = e.position.x; // measure from here, so the value doesn't jump
+                m_StartValue = m_Get();
+                m_Step = StepFor(m_StartValue);
+                VRUndoGroup.Begin(m_UndoName);
+            }
             if (!m_Dragging) return;
             double delta = (e.position.x - m_StartX) / k_PixelsPerStep * m_Step;
             double value = m_StartValue + delta;
             if (m_Integer) value = Math.Round(value);
             else value = Math.Round(value / (m_Step * 0.1)) * (m_Step * 0.1); // no long tails of digits
+            value = Clamp(value);
             m_Set(value);
             Show(value);
         }
 
         void OnUp(PointerUpEvent e)
         {
-            if (!m_Dragging) return;
+            if (!m_Pressed) return;
+            bool tap = !m_Dragging && EditorApplication.timeSinceStartup - m_PressTime < k_TapSeconds && ContainsPoint(this.WorldToLocal(e.position));
             this.ReleasePointer(e.pointerId);
             StopDrag();
+            if (tap) TypeValue();
         }
 
         void StopDrag()
         {
+            m_Pressed = false;
+            RemoveFromClassList("vre-number--active");
             if (!m_Dragging) return;
             m_Dragging = false;
-            RemoveFromClassList("vre-number--active");
             VRUndoGroup.End();
             Refresh();
+        }
+
+        void TypeValue()
+        {
+            var panel = VRPanel.Of(this);
+            if (panel == null) return;
+            string title = string.IsNullOrEmpty(Title) ? (m_Axis ?? "Value") : string.IsNullOrEmpty(m_Axis) ? Title : $"{Title} {m_Axis}";
+            double current = m_Get();
+            string text = m_Integer ? ((long)Math.Round(current)).ToString(CultureInfo.InvariantCulture) : current.ToString("0.######", CultureInfo.InvariantCulture);
+            panel.RequestText(title, text, typed =>
+            {
+                if (!TryParse(typed, out double v))
+                {
+                    VRLog.Warn($"'{typed}' isn't a number; {title} unchanged");
+                    return;
+                }
+                if (m_Integer) v = Math.Round(v);
+                v = Clamp(v);
+                VRUndoGroup.Once(m_UndoName, () => m_Set(v));
+                Refresh();
+            });
+        }
+
+        /// <summary>A number, or a simple expression like 2*3 or 1.5+0.25 (Unity's own evaluator). Comma or point decimals.</summary>
+        internal static bool TryParse(string text, out double value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string t = text.Trim().Replace(',', '.');
+            if (double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) return !double.IsNaN(value) && !double.IsInfinity(value);
+            return ExpressionEvaluator.Evaluate(t, out value) && !double.IsNaN(value) && !double.IsInfinity(value);
         }
 
         public void Nudge(int direction)
@@ -141,6 +197,7 @@ namespace MystaCloud.VREditor
             double value = m_Get();
             double next = value + direction * StepFor(value);
             if (m_Integer) next = Math.Round(next);
+            next = Clamp(next);
             VRUndoGroup.Once(m_UndoName, () => m_Set(next));
             Refresh();
         }
@@ -224,6 +281,23 @@ namespace MystaCloud.VREditor
     }
 
     /// <summary>Text that tracks a value (read-only fields).</summary>
+    /// <summary>Text shown in an input box; the trigger on it opens the VR keyboard (via <paramref name="edit"/>).</summary>
+    sealed class VRTextField : Label, IVRField
+    {
+        readonly Func<string> m_Get;
+
+        public VRTextField(Func<string> get, Action edit)
+        {
+            m_Get = get;
+            enableRichText = false;
+            AddToClassList("vre-textfield");
+            this.AddManipulator(new Clickable(edit));
+            Refresh();
+        }
+
+        public void Refresh() => text = m_Get() ?? "";
+    }
+
     sealed class VRValueLabel : Label, IVRField
     {
         readonly Func<string> m_Get;

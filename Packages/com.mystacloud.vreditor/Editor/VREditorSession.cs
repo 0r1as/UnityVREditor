@@ -16,8 +16,9 @@ namespace MystaCloud.VREditor
     [InitializeOnLoad]
     static class VREditorSession
     {
-        // Unity renders RenderTextures bottom-up on Vulkan; OpenVR expects top-down.
-        const bool k_FlipY = true;
+        // Where texture rows start at the top (Vulkan, D3D), Unity stores render textures upside down
+        // compared to what SteamVR expects; on OpenGL they already match.
+        static bool FlipY => SystemInfo.graphicsUVStartsAtTop;
         const double k_StatsIntervalSeconds = 2.0;
         const double k_RateIntervalSeconds = 10.0;
 
@@ -36,6 +37,8 @@ namespace MystaCloud.VREditor
         static VRManipulator s_Manipulator;
         static VRMap s_Map;
         static VRPanelManager s_Panels;
+        static VRPlacer s_Placer;
+        static VRScenePicker s_ScenePicker;
         static readonly bool[] s_HandFree = new bool[2], s_HandBusy = new bool[2];
         static CommandBuffer s_SubmitCmd;
         static readonly TrackedDevicePose_t[] s_Poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
@@ -50,6 +53,9 @@ namespace MystaCloud.VREditor
         static int s_RateFrames;
         static float s_RateMaxWaitMs;
         static double s_RateGapSumMs, s_RateGapMaxMs, s_RateWorkSumMs, s_RateWorkMaxMs;
+        static double s_RateLogicMs, s_RateRenderMs, s_RateSubmitMs, s_RateNativeSubmitMs, s_RateNativeWaitMs;
+        static int s_RateNativeTimings;
+        static bool s_LoggedThread;
         static double s_LastRenderTickTime;
         static HmdMatrix34_t s_RenderPose;
         static bool s_HaveRenderPose;
@@ -69,7 +75,7 @@ namespace MystaCloud.VREditor
                 if (s == PlayModeStateChange.ExitingEditMode) Stop("entering Play Mode");
             };
             // VR keeps running across scene changes (the rig and panels are HideAndDontSave, outside any scene).
-            EditorSceneManager.sceneClosing += (scene, removing) => s_Manipulator?.Release(); // finish a grab's undo step first
+            EditorSceneManager.sceneClosing += (scene, removing) => { s_Manipulator?.Release(); s_Placer?.Cancel(); s_ScenePicker?.Cancel(); }; // finish a grab's undo step first
             EditorSceneManager.sceneOpened += (scene, mode) => OnScenesChanged();
             EditorSceneManager.newSceneCreated += (scene, setup, mode) => OnScenesChanged();
             EditorSceneManager.activeSceneChangedInEditMode += (from, to) => OnScenesChanged();
@@ -83,22 +89,35 @@ namespace MystaCloud.VREditor
             s_Map?.InvalidateFit();
         }
 
-        public static void Start()
+        /// <summary>True if the last Start failed only because SteamVR has no headset connected (yet).</summary>
+        public static bool LastStartWaitingForHeadset { get; private set; }
+
+        static bool IsHeadsetNotReady(EVRInitError e) =>
+            e == EVRInitError.Driver_WirelessHmdNotConnected || e == EVRInitError.Init_HmdNotFound ||
+            e == EVRInitError.Init_HmdNotFoundPresenceFailed || e == EVRInitError.Driver_HmdDisplayNotFound ||
+            e == EVRInitError.Driver_HmdUnknown;
+
+        /// <param name="quietIfNoHeadset">Automatic start: if only the headset isn't connected yet, log
+        /// nothing and set <see cref="LastStartWaitingForHeadset"/> so the caller can retry.</param>
+        public static void Start(bool quietIfNoHeadset = false)
         {
+            LastStartWaitingForHeadset = false;
             if (IsRunning) { VRLog.Info("Already running"); return; }
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 VRLog.Error("VR Editor only runs in Edit Mode; exit Play Mode first");
                 return;
             }
-            if (Application.platform != RuntimePlatform.LinuxEditor)
+            if (Application.platform != RuntimePlatform.LinuxEditor && Application.platform != RuntimePlatform.WindowsEditor)
             {
-                VRLog.Error("VR Editor only supports the Linux editor for now; Windows isn't supported yet");
+                VRLog.Error("VR Editor needs the Linux or Windows editor (SteamVR doesn't run on macOS)");
                 return;
             }
-            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Vulkan)
+            var api = SystemInfo.graphicsDeviceType;
+            if (api != GraphicsDeviceType.Vulkan && api != GraphicsDeviceType.OpenGLCore
+                && api != GraphicsDeviceType.Direct3D11 && api != GraphicsDeviceType.Direct3D12)
             {
-                VRLog.Error($"Graphics API is {SystemInfo.graphicsDeviceType}; VR Editor requires Vulkan (Project Settings > Player > Graphics APIs)");
+                VRLog.Error($"Graphics API {api} isn't supported yet (Direct3D 11 and 12, Vulkan and OpenGL are)");
                 return;
             }
 
@@ -107,13 +126,24 @@ namespace MystaCloud.VREditor
                 VRLog.Error("OpenVR runtime (SteamVR) is not installed");
                 return;
             }
-            if (!OpenVR.IsHmdPresent())
+            if (!quietIfNoHeadset && !OpenVR.IsHmdPresent())
                 VRLog.Warn("OpenVR reports no HMD present; trying to initialise anyway");
 
             var err = EVRInitError.None;
-            var system = OpenVR.Init(ref err, EVRApplicationType.VRApplication_Scene);
+            // If this launches SteamVR, it must not inherit Unity's project lock file (see native side).
+            VREditorNative.VRE_BeginChildLaunch();
+            CVRSystem system;
+            try { system = OpenVR.Init(ref err, EVRApplicationType.VRApplication_Scene); }
+            finally { VREditorNative.VRE_EndChildLaunch(); }
             if (err != EVRInitError.None || system == null)
             {
+                if (IsHeadsetNotReady(err))
+                {
+                    LastStartWaitingForHeadset = true;
+                    if (quietIfNoHeadset) return;
+                    VRLog.Error($"SteamVR is running but no headset is connected ({err}). Turn the headset on or reconnect it, then use VR Editor/Start.");
+                    return;
+                }
                 VRLog.Error($"OpenVR init failed: {err} ({OpenVR.GetStringForHmdError(err)})");
                 return;
             }
@@ -133,13 +163,13 @@ namespace MystaCloud.VREditor
             }
             catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
             {
-                VRLog.Error($"Native plugin libvreditor.so not loaded ({e.Message}). Run Native/build.sh and restart Unity.");
+                VRLog.Error($"Native plugin not loaded ({e.Message}). Reimport the VR Scene Editor package and restart Unity.");
                 OpenVR.Shutdown();
                 return;
             }
             if (nativeResult == VREditorNative.Result.NoIntercept)
             {
-                VRLog.Info("Native plugin was not preloaded, so no Vulkan extensions were added. Unity 6 already enables the ones SteamVR needs, so this is usually fine; if Submit fails, restart Unity.");
+                VRLog.Info("Native plugin wasn't loaded at startup yet, so no Vulkan extensions were added. Unity usually enables the ones SteamVR needs already; if the headset stays black, restart Unity once.");
             }
             else if (nativeResult != VREditorNative.Result.Ok)
             {
@@ -164,9 +194,13 @@ namespace MystaCloud.VREditor
             s_Locomotion = new VRLocomotion(s_Picking, s_Manipulator.IsHeld);
             s_Map = new VRMap(s_Picking);
             s_Panels = new VRPanelManager(s_Picking);
+            s_Placer = new VRPlacer(s_Picking);
+            s_Panels.PlaceRequested += (asset, hand) => { s_ScenePicker?.Cancel(); s_Placer?.Begin(asset, hand, s_Rig); };
+            s_ScenePicker = new VRScenePicker(s_Picking);
+            s_Panels.ScenePickRequested += (request, hand) => { s_Placer?.Cancel(); s_ScenePicker?.Begin(request, hand); };
             s_Visuals = new VRVisuals();
             ReadDisplayTiming();
-            VREditorNative.VRE_SetEyeTextures(rig.LeftTexture.GetNativeTexturePtr(), rig.RightTexture.GetNativeTexturePtr(), k_FlipY ? 1 : 0);
+            VREditorNative.VRE_SetEyeTextures(rig.LeftTexture.GetNativeTexturePtr(), rig.RightTexture.GetNativeTexturePtr(), FlipY ? 1 : 0);
 
             int eventBase = VREditorNative.VRE_GetEventBase();
             IntPtr renderFunc = VREditorNative.VRE_GetRenderEventFunc();
@@ -183,6 +217,9 @@ namespace MystaCloud.VREditor
             s_RateFrames = 0;
             s_RateMaxWaitMs = 0f;
             s_RateGapSumMs = s_RateGapMaxMs = s_RateWorkSumMs = s_RateWorkMaxMs = 0;
+            s_RateLogicMs = s_RateRenderMs = s_RateSubmitMs = s_RateNativeSubmitMs = s_RateNativeWaitMs = 0;
+            s_RateNativeTimings = 0;
+            s_LoggedThread = false;
             s_LastRenderTickTime = 0;
             s_HaveRenderPose = false;
 
@@ -198,7 +235,11 @@ namespace MystaCloud.VREditor
 
             EditorApplication.update -= Tick;
 
-            // Finish a grab in progress, so its undo step is complete.
+            // An object still being placed goes away; a grab in progress finishes, so its undo step is complete.
+            try { s_Placer?.Dispose(); }
+            catch (Exception e) { VRLog.Error($"Cancelling placement failed: {e.Message}"); }
+            s_Placer = null;
+            s_ScenePicker = null;
             try { s_Manipulator?.Dispose(); }
             catch (Exception e) { VRLog.Error($"Ending the current grab failed: {e.Message}"); }
             s_Manipulator = null;
@@ -238,7 +279,9 @@ namespace MystaCloud.VREditor
             PumpEvents();
             if (!IsRunning) return; // VREvent_Quit
 
-            // Render at most once per HMD vsync. Pacing comes from WaitGetPoses on the render thread.
+            // Render at most once per HMD vsync. Pacing comes from WaitGetPoses on the render thread,
+            // or on OpenGL (no render thread) on a native helper thread: skip until it has returned.
+            if (VREditorNative.VRE_FrameReady() == 0) return;
             float sinceVsync = 0f;
             ulong frame = 0;
             bool haveVsync = s_System.GetTimeSinceLastVsync(ref sinceVsync, ref frame);
@@ -275,12 +318,17 @@ namespace MystaCloud.VREditor
 
             if (!s_HaveRenderPose) return; // nothing sensible to show before the first valid pose
 
-            s_Input.Update(predict);
+            s_Input.Update(predict, s_Poses);
             // Input order: panels, map, locomotion, manipulator; each skips hands an earlier one is using.
-            s_HandFree[0] = !s_Manipulator.Holding && !s_Manipulator.Nudging;
-            s_HandFree[1] = !s_Manipulator.Holding && !s_Manipulator.Nudging && !s_Locomotion.Aiming;
+            // A hand placing a new object is busy with it for everything else.
+            s_Placer.Update(s_Input, s_Rig);
+            s_ScenePicker.Update(s_Input, s_Rig);
+            bool leftPlacing = s_Placer.UsesHand(Hand.Left) || s_ScenePicker.UsesHand(Hand.Left);
+            bool rightPlacing = s_Placer.UsesHand(Hand.Right) || s_ScenePicker.UsesHand(Hand.Right);
+            s_HandFree[0] = !s_Manipulator.Holding && !s_Manipulator.Nudging && !leftPlacing;
+            s_HandFree[1] = !s_Manipulator.Holding && !s_Manipulator.Nudging && !s_Locomotion.Aiming && !rightPlacing;
             s_Panels.Update(dt, s_Input, s_Rig, s_HandFree, s_Map.MenuPose);
-            bool leftOnPanel = s_Panels.UsesHand(Hand.Left), rightOnPanel = s_Panels.UsesHand(Hand.Right);
+            bool leftOnPanel = s_Panels.UsesHand(Hand.Left) || leftPlacing, rightOnPanel = s_Panels.UsesHand(Hand.Right) || rightPlacing;
             s_Map.Update(dt, s_Input, s_Rig, s_HandFree[1] && !rightOnPanel);   // may teleport
             s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.UsesStick(s_Input, Hand.Left) || leftOnPanel,
                 s_Manipulator.UsesStick(s_Input, Hand.Right) || s_Map.UsesRightHand || rightOnPanel);
@@ -288,13 +336,19 @@ namespace MystaCloud.VREditor
             s_HandBusy[1] = s_Locomotion.Aiming || s_Map.UsesRightHand || rightOnPanel;   // moves the rig
             s_Manipulator.Update(dt, s_Input, s_Rig, s_HandBusy);   // after, so held objects move with the user
             s_Rig.UpdateCameras(s_System);
-            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map, s_Panels);
+            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map, s_Panels, s_Placer, s_ScenePicker);
+            double tRender = EditorApplication.timeSinceStartup;
             s_Rig.Render();
+            double tSubmit = EditorApplication.timeSinceStartup;
             // Exactly one pose per queued SUBMIT event, so the native side can pair them in order.
             VREditorNative.VRE_QueueFramePose(ref s_RenderPose);
             Graphics.ExecuteCommandBuffer(s_SubmitCmd);
             s_RateTicks++;
-            double workMs = (EditorApplication.timeSinceStartup - tickStart) * 1000.0;
+            double tEnd = EditorApplication.timeSinceStartup;
+            s_RateLogicMs += (tRender - tickStart) * 1000.0;
+            s_RateRenderMs += (tSubmit - tRender) * 1000.0;
+            s_RateSubmitMs += (tEnd - tSubmit) * 1000.0;
+            double workMs = (tEnd - tickStart) * 1000.0;
             s_RateWorkSumMs += workMs;
             s_RateWorkMaxMs = Math.Max(s_RateWorkMaxMs, workMs);
 
@@ -345,7 +399,7 @@ namespace MystaCloud.VREditor
             if (s.prepareFailures > s_LastStats.prepareFailures)
             {
                 int n = s.prepareFailures - s_LastStats.prepareFailures;
-                VRLog.Error($"Could not access eye {s.lastPrepareFailEye} VkImage {n}x (IUnityGraphicsVulkan::AccessTexture failed)");
+                VRLog.Error($"Could not access eye {s.lastPrepareFailEye} texture {n}x (IUnityGraphicsVulkan::AccessTexture failed)");
             }
             if (s.waitErrors > s_LastStats.waitErrors)
             {
@@ -357,6 +411,16 @@ namespace MystaCloud.VREditor
 
             s_RateFrames += s.framesSubmitted - s_LastStats.framesSubmitted;
             s_RateMaxWaitMs = Mathf.Max(s_RateMaxWaitMs, s.maxWaitMs);
+            s_RateNativeSubmitMs += s.submitMsSum;
+            s_RateNativeWaitMs += s.waitMsSum;
+            s_RateNativeTimings += s.submitTimings;
+            if (!s_LoggedThread && s.eventsOnMainThread >= 0)
+            {
+                s_LoggedThread = true;
+                VRLog.Info(s.eventsOnMainThread == 1
+                    ? "Native render events run on the main thread (no render thread)"
+                    : "Native render events run on Unity's render thread");
+            }
             double now = EditorApplication.timeSinceStartup;
             if (now - s_RateSince >= k_RateIntervalSeconds)
             {
@@ -366,6 +430,11 @@ namespace MystaCloud.VREditor
                            $"gap between renders avg {s_RateGapSumMs / n:F1} / max {s_RateGapMaxMs:F1} ms, " +
                            $"our work per render avg {s_RateWorkSumMs / n:F1} / max {s_RateWorkMaxMs:F1} ms, " +
                            $"longest WaitGetPoses {s_RateMaxWaitMs:F1} ms, editor focused: {UnityEditorInternal.InternalEditorUtility.isApplicationActive}");
+                int nn = Math.Max(1, s_RateNativeTimings);
+                VRLog.Info($"Per render avg: logic {s_RateLogicMs / n:F1}, camera render {s_RateRenderMs / n:F1}, submit call {s_RateSubmitMs / n:F1} ms; " +
+                           $"native: SteamVR Submit {s_RateNativeSubmitMs / nn:F1}, WaitGetPoses {s_RateNativeWaitMs / nn:F1} ms");
+                s_RateLogicMs = s_RateRenderMs = s_RateSubmitMs = s_RateNativeSubmitMs = s_RateNativeWaitMs = 0;
+                s_RateNativeTimings = 0;
                 s_RateSince = now;
                 s_RateTicks = 0;
                 s_RateGapSumMs = s_RateGapMaxMs = 0;

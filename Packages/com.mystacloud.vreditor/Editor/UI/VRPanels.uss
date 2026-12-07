@@ -135,3 +135,35 @@
 .vre-slider { height: 64px; margin: 6px 0; border-radius: 6px; background-color: rgb(30, 30, 30); justify-content: center; }
 .vre-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; background-color: rgb(58, 121, 187); border-radius: 6px; }
 .vre-slider-text { padding-left: 14px; }
+
+/* Hierarchy rows (flat list; indent set per row) */
+.vre-tree-row { flex-direction: row; align-items: center; height: 60px; padding-right: 12px; }
+.vre-tree-arrow { width: 44px; height: 56px; margin-right: 4px; font-size: 22px; color: rgb(200, 200, 200); -unity-text-align: middle-center; }
+
+/* Text fields (tap to type) and the VR keyboard */
+.vre-textfield { background-color: rgb(30, 30, 30); border-radius: 6px; padding: 6px 12px; min-height: 46px; -unity-text-align: middle-left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(225, 225, 225); border-width: 2px; border-color: rgb(70, 70, 70); }
+.vre-textfield:hover { background-color: rgb(52, 52, 52); border-color: rgb(58, 121, 187); }
+.vre-inspector-name.vre-textfield { font-size: 32px; -unity-font-style: bold; flex-grow: 1; margin-left: 8px; }
+.vre-kb { flex-grow: 1; padding: 10px; background-color: rgb(26, 26, 26); }
+.vre-kb-display { flex-direction: row; align-items: center; height: 70px; margin-bottom: 8px; padding: 0 16px; background-color: rgb(16, 16, 16); border-radius: 8px; border-width: 2px; border-color: rgb(58, 121, 187); }
+.vre-kb-title { color: rgb(150, 150, 150); font-size: 24px; margin-right: 18px; flex-shrink: 0; }
+.vre-kb-text { flex-grow: 1; font-size: 32px; overflow: hidden; white-space: nowrap; color: rgb(240, 240, 240); }
+.vre-kb-row { flex-direction: row; justify-content: center; margin-bottom: 6px; }
+.vre-kb-key { margin: 0 3px; background-color: rgb(64, 64, 64); border-radius: 8px; -unity-text-align: middle-center; font-size: 30px; color: rgb(235, 235, 235); }
+.vre-kb-key--special { background-color: rgb(48, 48, 48); font-size: 24px; color: rgb(200, 200, 200); }
+.vre-kb-key--done { background-color: rgb(44, 93, 135); color: rgb(240, 240, 240); }
+.vre-kb-key.vre-on { background-color: rgb(44, 93, 135); }
+.vre-kb-key--hover { background-color: rgb(100, 100, 100); }
+.vre-kb-key--down { background-color: rgb(58, 121, 187); }
+.vre-kb-hint { color: rgb(150, 150, 150); font-size: 22px; margin-left: 16px; flex-shrink: 0; }
+.vre-search { flex-grow: 1; -unity-text-align: middle-left; padding-left: 16px; height: 48px; margin: 0 8px 0 0; background-color: rgb(30, 30, 30); border-width: 2px; border-color: rgb(80, 80, 80); border-radius: 6px; }
+.vre-search:hover { border-color: rgb(120, 160, 220); }
+.vre-row-path { color: rgb(130, 130, 130); font-size: 20px; margin-left: 12px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; -unity-text-align: middle-right; }
+.vre-objectfield { flex-direction: row; align-items: center; justify-content: flex-start; margin-left: 0; padding-left: 12px; }
+.vre-objectfield-icon { width: 36px; height: 36px; margin-right: 10px; flex-shrink: 0; }
+.vre-objectfield-name { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -unity-text-align: middle-left; }
+.vre-objectpicker .vre-toolbar { margin: 12px 0; }
+.vre-objectpicker-list { height: 760px; }
+.vre-row.vre-on { background-color: rgb(44, 93, 135); }
+.vre-material-header { -unity-font-style: bold; margin: 18px 0 4px 8px; color: rgb(200, 200, 200); }
+.vre-material-note { margin: 10px 8px 4px 8px; color: rgb(150, 150, 150); white-space: normal; font-size: 24px; }

@@ -67,5 +67,5 @@
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "VREditorTest.slnx"
+    "dotnet.defaultSolution": "UnityVREditor.slnx"
 }
