@@ -14,6 +14,14 @@ namespace MystaCloud.VREditor
     {
         const float k_Near = 0.05f;
         const float k_Far = 1000f;
+        float m_Near = k_Near, m_Far = k_Far;
+
+        /// <summary>Layer for everything the VR Editor draws itself; in Play Mode the eyes see only this layer.</summary>
+        public const int Layer = 31;
+        static readonly Color k_VoidColor = new Color(0.012f, 0.012f, 0.016f);
+
+        /// <summary>Set before Start to put the rig back where it was (after Play Mode) instead of at the Scene View camera.</summary>
+        public static Matrix4x4? StartPose;
 
         readonly GameObject m_Root;
         readonly Camera[] m_Cameras = new Camera[2];
@@ -26,6 +34,8 @@ namespace MystaCloud.VREditor
         public RenderTexture RightTexture => m_Targets[1];
         public Transform Root => m_Root.transform;
         public Camera[] Cameras => m_Cameras;
+        /// <summary>This frame's head pose in tracking space (standing, Unity coordinates).</summary>
+        public Matrix4x4 HeadLocal => m_HeadLocal;
         public Vector3 HeadWorldPosition => Root.TransformPoint(m_HeadLocal.GetColumn(3));
 
         /// <summary>Tracking-space pose (Unity coords) → world.</summary>
@@ -55,6 +65,46 @@ namespace MystaCloud.VREditor
             Vector3 head = HeadWorldPosition;
             Root.position += new Vector3(floorPoint.x - head.x, 0f, floorPoint.z - head.z);
             Root.position = new Vector3(Root.position.x, floorPoint.y, Root.position.z);
+        }
+
+        /// <summary>Play Mode in a flat screen: a dark, empty room with only our own things in it.</summary>
+        public void SetVoid(bool on)
+        {
+            foreach (var cam in m_Cameras)
+            {
+                cam.clearFlags = on ? CameraClearFlags.SolidColor : CameraClearFlags.Skybox;
+                cam.backgroundColor = k_VoidColor;
+                cam.cullingMask = on ? 1 << Layer : ~0;
+            }
+        }
+
+        /// <summary>
+        /// Play Mode, VR game: the eyes see what the game's camera sees (its layers, background and clip planes),
+        /// plus our own layer while <paramref name="ours"/> (a message is showing).
+        /// </summary>
+        public void MatchGameCamera(Camera game, bool ours)
+        {
+            int mask = game.cullingMask & ~(1 << Layer);
+            if (ours) mask |= 1 << Layer;
+            m_Near = Mathf.Max(0.01f, game.nearClipPlane);
+            m_Far = Mathf.Max(m_Near + 1f, game.farClipPlane);
+            foreach (var cam in m_Cameras)
+            {
+                cam.cullingMask = mask;
+                cam.clearFlags = game.clearFlags;
+                cam.backgroundColor = game.backgroundColor;
+                cam.nearClipPlane = m_Near;
+                cam.farClipPlane = m_Far;
+            }
+        }
+
+        /// <summary>Play Mode, VR game: tracking space is the game's XR rig (the parent of its camera).</summary>
+        public void SetTrackingSpace(Transform space)
+        {
+            if (space == null) Root.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            else Root.SetPositionAndRotation(space.position, space.rotation);
+            Root.localScale = space == null ? Vector3.one : space.lossyScale;
+            m_OriginPlaced = true;
         }
 
         public static VRCameraRig Create(CVRSystem system)
@@ -119,7 +169,12 @@ namespace MystaCloud.VREditor
             m_HeadLocal = ToUnity(hmd.mDeviceToAbsoluteTracking);
             if (!m_OriginPlaced)
             {
-                PlaceOrigin(m_HeadLocal.GetColumn(3), RotationOf(m_HeadLocal));
+                if (StartPose is Matrix4x4 start)
+                {
+                    m_Root.transform.SetPositionAndRotation(start.GetColumn(3), start.rotation);
+                    StartPose = null;
+                }
+                else PlaceOrigin(m_HeadLocal.GetColumn(3), RotationOf(m_HeadLocal));
                 m_OriginPlaced = true;
             }
         }
@@ -142,7 +197,7 @@ namespace MystaCloud.VREditor
                 system.GetProjectionRaw(vrEye, ref l, ref r, ref top, ref bottom);
                 // OpenVR's raw tangents are y-down: its "top" is the GL bottom edge and vice versa
                 // (same mapping as hellovr's ComposeProjection).
-                var proj = Matrix4x4.Frustum(l * k_Near, r * k_Near, top * k_Near, bottom * k_Near, k_Near, k_Far);
+                var proj = Matrix4x4.Frustum(l * m_Near, r * m_Near, top * m_Near, bottom * m_Near, m_Near, m_Far);
                 m_Cameras[eye].projectionMatrix = proj;
                 m_Cameras[eye].nonJitteredProjectionMatrix = proj;
             }

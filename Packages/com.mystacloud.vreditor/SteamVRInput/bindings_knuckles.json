@@ -150,6 +150,183 @@
       ],
       "chords": [],
       "skeleton": []
+    },
+    "/actions/vreditor_play": {
+      "sources": [
+        {
+          "path": "/user/hand/left/input/thumbstick",
+          "mode": "joystick",
+          "parameters": {},
+          "inputs": {
+            "position": {
+              "output": "/actions/vreditor_play/in/ls"
+            },
+            "click": {
+              "output": "/actions/vreditor_play/in/ls_click"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/thumbstick",
+          "mode": "joystick",
+          "parameters": {},
+          "inputs": {
+            "position": {
+              "output": "/actions/vreditor_play/in/rs"
+            },
+            "click": {
+              "output": "/actions/vreditor_play/in/rs_click"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/trigger",
+          "mode": "trigger",
+          "parameters": {},
+          "inputs": {
+            "pull": {
+              "output": "/actions/vreditor_play/in/lt"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/trigger",
+          "mode": "trigger",
+          "parameters": {},
+          "inputs": {
+            "pull": {
+              "output": "/actions/vreditor_play/in/rt"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/a",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/a"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/b",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/b"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/a",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/x"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/b",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/y"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/grip",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/lb"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/grip",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/rb"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/trackpad",
+          "mode": "dpad",
+          "parameters": {
+            "sub_mode": "click"
+          },
+          "inputs": {
+            "north": {
+              "output": "/actions/vreditor_play/in/dpad_up"
+            },
+            "south": {
+              "output": "/actions/vreditor_play/in/dpad_down"
+            },
+            "west": {
+              "output": "/actions/vreditor_play/in/dpad_left"
+            },
+            "east": {
+              "output": "/actions/vreditor_play/in/dpad_right"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/trackpad",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/start"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/grip",
+          "mode": "trigger",
+          "inputs": {
+            "pull": {
+              "output": "/actions/vreditor_play/in/lg"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/grip",
+          "mode": "trigger",
+          "inputs": {
+            "pull": {
+              "output": "/actions/vreditor_play/in/rg"
+            }
+          }
+        }
+      ],
+      "poses": [
+        {
+          "output": "/actions/vreditor_play/in/grip_pose",
+          "path": "/user/hand/left/pose/grip"
+        },
+        {
+          "output": "/actions/vreditor_play/in/grip_pose",
+          "path": "/user/hand/right/pose/grip"
+        },
+        {
+          "output": "/actions/vreditor_play/in/aim_pose",
+          "path": "/user/hand/left/pose/tip"
+        },
+        {
+          "output": "/actions/vreditor_play/in/aim_pose",
+          "path": "/user/hand/right/pose/tip"
+        }
+      ]
     }
   }
 }

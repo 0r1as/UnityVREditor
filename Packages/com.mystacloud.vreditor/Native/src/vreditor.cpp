@@ -1060,6 +1060,11 @@ VRE_EXPORT void VRE_QueueFramePose(const vr::HmdMatrix34_t* pose)
 
 VRE_EXPORT int VRE_GetEventBase() { return s_EventBase; }
 
+// The C# side checks this before starting, so an editor still running an older copy of this
+// library (Unity never reloads native plugins) gets "restart Unity" instead of missing-function
+// errors. Bump it together with VREditorNative.ApiVersion whenever the exported functions change.
+VRE_EXPORT int VRE_GetApiVersion() { return 3; }
+
 VRE_EXPORT UnityRenderingEvent VRE_GetRenderEventFunc() { return OnRenderEvent; }
 
 VRE_EXPORT void VRE_GetStats(VREStats* out)

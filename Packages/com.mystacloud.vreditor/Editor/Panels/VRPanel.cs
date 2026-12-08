@@ -124,6 +124,42 @@ namespace MystaCloud.VREditor
         /// <summary>Called every VR frame while open.</summary>
         public virtual void Tick() { }
 
+        /// <summary>See-through panel (the radial menu): clear background, drawn blended after the scene.</summary>
+        public bool Translucent { get; private set; }
+
+        protected void MakeTranslucent()
+        {
+            m_Settings.colorClearValue = new Color(0f, 0f, 0f, 0f);
+            Translucent = true;
+        }
+
+        /// <summary>Close this panel (as its close button does).</summary>
+        protected void RequestClose() => CloseRequested?.Invoke(this);
+
+        /// <summary>A picture drawn beside the panel (VR screens), or null.</summary>
+        public virtual Texture ContentTexture => null;
+        /// <summary>The content texture's rows are top-down.</summary>
+        public virtual bool ContentFlipY => false;
+
+        /// <summary>World matrix of the picture's unit quad, or null if the panel has none.</summary>
+        public virtual Matrix4x4? ContentMatrix(Transform rigRoot) => null;
+
+        /// <summary>Ray against the picture (either side).</summary>
+        public bool RaycastContent(Transform rigRoot, Ray ray, out float distance)
+        {
+            distance = 0f;
+            var m = ContentMatrix(rigRoot);
+            if (m == null) return false;
+            Matrix4x4 world = m.Value;
+            Vector3 normal = ((Vector3)world.GetColumn(2)).normalized;
+            float facing = Vector3.Dot(ray.direction, normal);
+            if (Mathf.Abs(facing) <= 1e-4f) return false;
+            distance = Vector3.Dot((Vector3)world.GetColumn(3) - ray.origin, normal) / facing;
+            if (distance < 0f) return false;
+            Vector3 local = world.inverse.MultiplyPoint3x4(ray.GetPoint(distance));
+            return Mathf.Abs(local.x) <= 0.5f && Mathf.Abs(local.y) <= 0.5f;
+        }
+
         // --- Keeping texture panels updated in Edit Mode on older Unity
 
         static bool s_LookedForOldLoop;

@@ -6,12 +6,18 @@ Shader "Hidden/VREditor/Panel"
         _MainTex ("Texture", 2D) = "white" {}
         _FlipY ("Flip Y", Float) = 0
         _Visible ("Visible top fraction", Float) = 1
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src blend", Float) = 1
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst blend", Float) = 0
+        _ZWrite ("ZWrite", Float) = 1
     }
     SubShader
     {
         Tags { "Queue" = "Geometry" "RenderType" = "Opaque" }
         Cull Off
-        ZWrite On
+        ZWrite [_ZWrite]
+        // Opaque by default; translucent panels (the radial menu) use premultiplied alpha: UI Toolkit draws
+        // into a transparent target, so its colours are already multiplied by their alpha.
+        Blend [_SrcBlend] [_DstBlend]
 
         Pass
         {
@@ -39,7 +45,7 @@ Shader "Hidden/VREditor/Panel"
 
             float4 frag(v2f i) : SV_Target
             {
-                return float4(tex2D(_MainTex, i.uv).rgb, 1);
+                return tex2D(_MainTex, i.uv);
             }
             ENDCG
         }

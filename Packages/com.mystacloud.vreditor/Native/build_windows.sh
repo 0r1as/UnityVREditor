@@ -16,7 +16,8 @@ ln -sfn /usr/include/vulkan "$BUILD/include/vulkan"
 x86_64-w64-mingw32-g++ -std=c++17 -O2 -shared -DNDEBUG \
   -Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type \
   -I"$PLUGINAPI" -I"$HERE/third_party/openvr" -I"$BUILD/include" \
-  "$HERE/src/vreditor.cpp" "$OUT/openvr_api.dll" \
+  "$HERE/src/vreditor.cpp" "$HERE/src/capture.cpp" "$HERE/src/gamepad.cpp" "$OUT/openvr_api.dll" \
+  -lgdi32 -ldwmapi \
   -static -static-libgcc -static-libstdc++ \
   -s -o "$BUILD/vreditor.dll"
 

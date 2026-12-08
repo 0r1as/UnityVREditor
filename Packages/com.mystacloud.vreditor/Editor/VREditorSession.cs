@@ -39,6 +39,17 @@ namespace MystaCloud.VREditor
         static VRPanelManager s_Panels;
         static VRPlacer s_Placer;
         static VRScenePicker s_ScenePicker;
+        static VRPortals s_Portals;
+        // Play Mode in a flat screen (see VRPlayMode): the Game view in a dark room, controllers as a gamepad.
+        static bool s_Play;
+        static VRGamepad s_Gamepad;
+        static bool s_GameScreenOpen;
+        // Play Mode, VR game whose own XR can't run here (VRGameXR): we render it and feed it the headset and controllers.
+        static bool s_VRGame;
+        static VRGameXR s_GameXR;
+        static bool s_GameNoticeShown;
+        static float s_StopHold;
+        const float k_StopHoldSeconds = 1f;
         static readonly bool[] s_HandFree = new bool[2], s_HandBusy = new bool[2];
         static CommandBuffer s_SubmitCmd;
         static readonly TrackedDevicePose_t[] s_Poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
@@ -61,6 +72,9 @@ namespace MystaCloud.VREditor
         static bool s_HaveRenderPose;
 
         public static bool IsRunning => s_System != null;
+
+        /// <summary>The camera rig's root (where you are), or null when not running.</summary>
+        public static Transform RigRoot => s_Rig?.Root;
 
         static VREditorSession()
         {
@@ -99,18 +113,25 @@ namespace MystaCloud.VREditor
 
         /// <param name="quietIfNoHeadset">Automatic start: if only the headset isn't connected yet, log
         /// nothing and set <see cref="LastStartWaitingForHeadset"/> so the caller can retry.</param>
-        public static void Start(bool quietIfNoHeadset = false)
+        /// <param name="play">Play Mode, flat game: show the Game view instead of the editing tools.</param>
+        /// <param name="vrGame">With <paramref name="play"/>: a VR game, shown through its own XR rig instead.</param>
+        public static void Start(bool quietIfNoHeadset = false, bool play = false, bool vrGame = false)
         {
             LastStartWaitingForHeadset = false;
             if (IsRunning) { VRLog.Info("Already running"); return; }
-            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            if (EditorApplication.isPlayingOrWillChangePlaymode && !play)
             {
-                VRLog.Error("VR Editor only runs in Edit Mode; exit Play Mode first");
+                VRLog.Error("VR Editor only runs in Edit Mode; exit Play Mode first (or use Play in the VR menu)");
                 return;
             }
             if (Application.platform != RuntimePlatform.LinuxEditor && Application.platform != RuntimePlatform.WindowsEditor)
             {
                 VRLog.Error("VR Editor needs the Linux or Windows editor (SteamVR doesn't run on macOS)");
+                return;
+            }
+            if (!VREditorNative.CheckLoadedPlugin(out string pluginProblem))
+            {
+                VRLog.Error(pluginProblem);
                 return;
             }
             var api = SystemInfo.graphicsDeviceType;
@@ -198,7 +219,30 @@ namespace MystaCloud.VREditor
             s_Panels.PlaceRequested += (asset, hand) => { s_ScenePicker?.Cancel(); s_Placer?.Begin(asset, hand, s_Rig); };
             s_ScenePicker = new VRScenePicker(s_Picking);
             s_Panels.ScenePickRequested += (request, hand) => { s_Placer?.Cancel(); s_ScenePicker?.Begin(request, hand); };
+            s_Portals = new VRPortals();
+            s_Panels.PortalRequested += hand =>
+            {
+                if (s_Portals.Armed) { s_Portals.Disarm(); return; }
+                if (!s_Portals.Supported) { s_Panels.ShowMessage("Passthrough portal", s_Portals.Problem); return; }
+                s_Placer?.Cancel();
+                s_ScenePicker?.Cancel();
+                s_Portals.Arm(hand);
+            };
+            s_Panels.PlayRequested += VRPlayMode.Request;
             s_Visuals = new VRVisuals();
+            s_Play = play;
+            s_GameScreenOpen = false;
+            s_StopHold = 0f;
+            if (play)
+            {
+                s_Panels.PlayMode = true;
+                s_Input.PlayMode = true;
+                rig.SetVoid(true);
+                s_VRGame = vrGame;
+                s_GameNoticeShown = false;
+                if (vrGame) s_GameXR = new VRGameXR();
+                else s_Gamepad = new VRGamepad();
+            }
             ReadDisplayTiming();
             VREditorNative.VRE_SetEyeTextures(rig.LeftTexture.GetNativeTexturePtr(), rig.RightTexture.GetNativeTexturePtr(), FlipY ? 1 : 0);
 
@@ -240,6 +284,18 @@ namespace MystaCloud.VREditor
             catch (Exception e) { VRLog.Error($"Cancelling placement failed: {e.Message}"); }
             s_Placer = null;
             s_ScenePicker = null;
+            // Before OpenVR goes: puts back the SteamVR chroma key settings portals changed.
+            try { s_Portals?.Dispose(); }
+            catch (Exception e) { VRLog.Error($"Closing passthrough portals failed: {e.Message}"); }
+            s_Portals = null;
+            try { s_Gamepad?.Dispose(); }
+            catch (Exception e) { VRLog.Error($"Removing the virtual gamepad failed: {e.Message}"); }
+            s_Gamepad = null;
+            try { s_GameXR?.Dispose(); }
+            catch (Exception e) { VRLog.Error($"Removing the game's XR devices failed: {e.Message}"); }
+            s_GameXR = null;
+            s_VRGame = false;
+            s_Play = false;
             try { s_Manipulator?.Dispose(); }
             catch (Exception e) { VRLog.Error($"Ending the current grab failed: {e.Message}"); }
             s_Manipulator = null;
@@ -319,16 +375,40 @@ namespace MystaCloud.VREditor
             if (!s_HaveRenderPose) return; // nothing sensible to show before the first valid pose
 
             s_Input.Update(predict, s_Poses);
+            if (s_Play)
+            {
+                TickPlay(dt);
+                return;
+            }
             // Input order: panels, map, locomotion, manipulator; each skips hands an earlier one is using.
-            // A hand placing a new object is busy with it for everything else.
+            // A hand placing a new object (or drawing a portal) is busy with it for everything else.
             s_Placer.Update(s_Input, s_Rig);
             s_ScenePicker.Update(s_Input, s_Rig);
-            bool leftPlacing = s_Placer.UsesHand(Hand.Left) || s_ScenePicker.UsesHand(Hand.Left);
-            bool rightPlacing = s_Placer.UsesHand(Hand.Right) || s_ScenePicker.UsesHand(Hand.Right);
+            s_Portals.UpdateDrawing(s_Input, s_Rig);
+            bool leftPlacing = s_Placer.UsesHand(Hand.Left) || s_ScenePicker.UsesHand(Hand.Left) || s_Portals.Owns(Hand.Left);
+            bool rightPlacing = s_Placer.UsesHand(Hand.Right) || s_ScenePicker.UsesHand(Hand.Right) || s_Portals.Owns(Hand.Right);
             s_HandFree[0] = !s_Manipulator.Holding && !s_Manipulator.Nudging && !leftPlacing;
             s_HandFree[1] = !s_Manipulator.Holding && !s_Manipulator.Nudging && !s_Locomotion.Aiming && !rightPlacing;
-            s_Panels.Update(dt, s_Input, s_Rig, s_HandFree, s_Map.MenuPose);
-            bool leftOnPanel = s_Panels.UsesHand(Hand.Left) || leftPlacing, rightOnPanel = s_Panels.UsesHand(Hand.Right) || rightPlacing;
+            s_Panels.PortalArmed = s_Portals.Armed;
+            // Radial menu: left grip, unless that hand is on a panel or portal (grip moves those), or the right
+            // hand holds something (both grips scale it).
+            var leftHand = s_Input.Hands[(int)Hand.Left];
+            if (!s_Panels.MenuOpen && leftHand.Grab.Pressed && leftHand.PoseValid && s_HandFree[0]
+                && !s_Panels.UsesHand(Hand.Left) && !s_Portals.UsesHand(Hand.Left))
+            {
+                s_Panels.OpenMenu(s_Rig, s_Input);
+                s_Input.Pulse(Hand.Left, 0.02f, 0.3f);
+            }
+            bool menu = s_Panels.MenuOpen;
+            if (menu) s_HandFree[0] = false;
+            s_Panels.Update(dt, s_Input, s_Rig, s_HandFree);
+            if (!IsRunning) return; // a panel ended the session (e.g. Play)
+            // Portals get the hands no panel is using (pointing at a portal, grip moves it).
+            s_PortalHands[0] = s_HandFree[0] && !s_Panels.UsesHand(Hand.Left);
+            s_PortalHands[1] = s_HandFree[1] && !s_Panels.UsesHand(Hand.Right);
+            s_Portals.UpdateHands(s_Input, s_Rig, s_PortalHands);
+            bool leftOnPanel = s_Panels.UsesHand(Hand.Left) || s_Portals.UsesHand(Hand.Left) || leftPlacing || menu || s_Panels.MenuOpen;
+            bool rightOnPanel = s_Panels.UsesHand(Hand.Right) || s_Portals.UsesHand(Hand.Right) || rightPlacing;
             s_Map.Update(dt, s_Input, s_Rig, s_HandFree[1] && !rightOnPanel);   // may teleport
             s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.UsesStick(s_Input, Hand.Left) || leftOnPanel,
                 s_Manipulator.UsesStick(s_Input, Hand.Right) || s_Map.UsesRightHand || rightOnPanel);
@@ -336,7 +416,140 @@ namespace MystaCloud.VREditor
             s_HandBusy[1] = s_Locomotion.Aiming || s_Map.UsesRightHand || rightOnPanel;   // moves the rig
             s_Manipulator.Update(dt, s_Input, s_Rig, s_HandBusy);   // after, so held objects move with the user
             s_Rig.UpdateCameras(s_System);
-            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map, s_Panels, s_Placer, s_ScenePicker);
+            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map, s_Panels, s_Placer, s_ScenePicker, s_Portals);
+            RenderAndSubmit(tickStart);
+        }
+
+        static readonly bool[] s_PortalHands = new bool[2], s_AllHands = { true, true };
+
+        /// <summary>Play Mode, flat game: the Game view on a screen, the controllers as a gamepad.</summary>
+        static void TickPlay(float dt)
+        {
+            double tickStart = EditorApplication.timeSinceStartup;
+            var pad = s_Input.Pad;
+            UpdateStopHold(pad, dt);
+            if (s_VRGame)
+            {
+                TickVRGame(dt, tickStart);
+                return;
+            }
+            s_Gamepad?.Set(pad);
+
+            // Pointing still works on the screen's bar (Pause, Stop) and to move it with the grip.
+            s_Panels.Update(dt, s_Input, s_Rig, s_AllHands);
+            if (!IsRunning) return; // Stop on the screen's bar ends Play (and this session)
+            // After the first update: the panels need the rig (and the head pose) to place the screen.
+            if (!s_GameScreenOpen && s_Panels.OpenGameScreen())
+            {
+                s_GameScreenOpen = true;
+                if (s_Gamepad != null && !s_Gamepad.Active) s_Panels.ShowMessage("Gamepad", s_Gamepad.Problem);
+            }
+            s_Rig.UpdateCameras(s_System);
+            s_Visuals.DrawPlay(s_Rig, s_Input, s_Panels);
+            RenderAndSubmit(tickStart);
+        }
+
+        // Hold View + Menu (Back + Start) to stop playing.
+        static void UpdateStopHold(in VREditorNative.PadState pad, float dt)
+        {
+            var b = (VRGamepad.Button)pad.buttons;
+            bool chord = (b & VRGamepad.Button.Back) != 0 && (b & VRGamepad.Button.Start) != 0;
+            s_StopHold = chord ? s_StopHold + dt : 0f;
+            if (s_StopHold >= k_StopHoldSeconds)
+            {
+                s_StopHold = float.NegativeInfinity; // once
+                EditorApplication.isPlaying = false;
+            }
+        }
+
+        /// <summary>
+        /// Play Mode, VR game: the game's XR rig is the tracking space, our eyes render what its camera would,
+        /// and the headset and controllers go to the game as XR devices (poses in that tracking space).
+        /// </summary>
+        static void TickVRGame(float dt, double tickStart)
+        {
+            if (!EditorApplication.isPlaying) return; // stopping
+            s_GameXR.Update(tickStart);
+
+            var headLocal = s_Rig.HeadLocal;
+            var head = new VRGameXR.HeadFrame
+            {
+                Tracked = true,
+                Position = headLocal.GetColumn(3),
+                Rotation = VRCameraRig.RotationOf(headLocal),
+                LeftEyePosition = (headLocal * VRCameraRig.ToUnity(s_System.GetEyeToHeadTransform(EVREye.Eye_Left))).GetColumn(3),
+                RightEyePosition = (headLocal * VRCameraRig.ToUnity(s_System.GetEyeToHeadTransform(EVREye.Eye_Right))).GetColumn(3),
+            };
+            var pad = s_Input.Pad;
+            var b = (VRGamepad.Button)pad.buttons;
+            // The Frame's layout onto an OpenXR-style controller: stick, trigger, grip; right A/B and
+            // left d-pad down/up as primary/secondary; View (left) and Menu (right) as each hand's menu button.
+            var left = Controller(0, new Vector2(pad.lx, pad.ly) / 32767f, pad.lt / 255f, GripOf(0, (b & VRGamepad.Button.LB) != 0),
+                pad.dpadY < 0 || (b & VRGamepad.Button.X) != 0, pad.dpadY > 0 || (b & VRGamepad.Button.Y) != 0,
+                (b & VRGamepad.Button.Back) != 0, (b & VRGamepad.Button.LS) != 0);
+            var right = Controller(1, new Vector2(pad.rx, pad.ry) / 32767f, pad.rt / 255f, GripOf(1, (b & VRGamepad.Button.RB) != 0),
+                (b & VRGamepad.Button.A) != 0, (b & VRGamepad.Button.B) != 0,
+                (b & VRGamepad.Button.Start) != 0, (b & VRGamepad.Button.RS) != 0);
+            s_GameXR.Set(head, left, right);
+
+            bool message = s_Panels.IsOpen(VRMessagePanel.Id);
+            if (!s_GameNoticeShown && s_GameXR.Problem != null)
+            {
+                s_GameNoticeShown = true;
+                s_Panels.ShowMessage("Play", s_GameXR.Problem);
+            }
+            // Only a message (if any) is ours to point at; everything else is the game's.
+            s_Panels.Update(dt, s_Input, s_Rig, s_AllHands);
+            if (!IsRunning) return;
+
+            var cam = s_GameXR.Camera;
+            if (cam != null)
+            {
+                s_Rig.SetTrackingSpace(s_GameXR.Space);
+                s_Rig.MatchGameCamera(cam, message);
+            }
+            else s_Rig.SetVoid(true);
+            s_Rig.UpdateCameras(s_System);
+            if (message || cam == null) s_Visuals.DrawPlay(s_Rig, s_Input, s_Panels);
+            RenderAndSubmit(tickStart);
+        }
+
+        // The controller's grip (analog); controllers without one in our bindings (Vive wands) use the bumper.
+        static float GripOf(int h, bool bumper) => s_Input.Grip[h] >= 0f ? s_Input.Grip[h] : bumper ? 1f : 0f;
+
+        static VRGameXR.ControllerFrame Controller(int h, Vector2 stick, float trigger, float grip, bool primary, bool secondary, bool menu, bool stickClick)
+        {
+            ref var hand = ref s_Input.Hands[h];
+            var c = new VRGameXR.ControllerFrame
+            {
+                Stick = stick,
+                Trigger = trigger,
+                Grip = grip,
+                Primary = primary,
+                Secondary = secondary,
+                Menu = menu,
+                StickClick = stickClick,
+            };
+            // Grip pose: the OpenXR grip pose if SteamVR has one, else the controller itself, else the tip.
+            Matrix4x4? gripPose = hand.GripValid ? hand.GripPose : hand.DevicePoseValid ? hand.DevicePose : hand.PoseValid ? hand.TrackingPose : (Matrix4x4?)null;
+            Matrix4x4? aimPose = hand.AimValid ? hand.AimPose : hand.PoseValid ? hand.TrackingPose : gripPose;
+            if (gripPose is Matrix4x4 g && aimPose is Matrix4x4 a)
+            {
+                c.Tracked = true;
+                c.DevicePosition = g.GetColumn(3);
+                c.DeviceRotation = VRCameraRig.RotationOf(g);
+                c.PointerPosition = a.GetColumn(3);
+                c.PointerRotation = VRCameraRig.RotationOf(a);
+            }
+            else
+            {
+                c.DeviceRotation = c.PointerRotation = Quaternion.identity;
+            }
+            return c;
+        }
+
+        static void RenderAndSubmit(double tickStart)
+        {
             double tRender = EditorApplication.timeSinceStartup;
             s_Rig.Render();
             double tSubmit = EditorApplication.timeSinceStartup;

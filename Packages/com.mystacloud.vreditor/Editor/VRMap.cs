@@ -63,11 +63,6 @@ namespace MystaCloud.VREditor
 
         public bool Open { get; private set; }
 
-        /// <summary>Where the panel menu hangs: just under the map's near edge, tilting with it. Null while closed.</summary>
-        public Matrix4x4? MenuPose => Open && m_HavePose
-            ? m_BoxToWorld * Matrix4x4.Translate(new Vector3(0f, -m_BoxSize.y * 0.5f - VRMenuPanel.PanelSize.y * 0.5f - 0.01f, -m_BoxSize.z * 0.5f))
-            : (Matrix4x4?)null;
-
         /// <summary>The scene changed: recompute what "everything" is.</summary>
         public void InvalidateFit() => m_NextFit = 0;
 
@@ -431,7 +426,7 @@ namespace MystaCloud.VREditor
                 {
                     m_Props.SetColor(k_ColorId, ColorOf(sub < m_Materials.Count ? m_Materials[sub] : null));
                     foreach (var cam in cams)
-                        Graphics.DrawMesh(mesh, matrix, m_Material, 0, cam, sub, m_Props, false, false);
+                        Graphics.DrawMesh(mesh, matrix, m_Material, VRCameraRig.Layer, cam, sub, m_Props, false, false);
                 }
             }
         }

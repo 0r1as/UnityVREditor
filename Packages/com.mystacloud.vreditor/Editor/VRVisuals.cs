@@ -60,7 +60,36 @@ namespace MystaCloud.VREditor
             return m;
         }
 
-        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map, VRPanelManager panels, VRPlacer placer, VRScenePicker scenePicker)
+        /// <summary>Play Mode in a flat screen: just the controllers and the screen.</summary>
+        public void DrawPlay(VRCameraRig rig, VRInput input, VRPanelManager panels)
+        {
+            if (m_ControllerMat == null) return;
+            m_ControllerModels.Update(input);
+            for (int h = 0; h < 2; h++)
+                if (input.Hands[h].PoseValid) DrawController(rig, input, h);
+            panels.Draw(this, rig, input);
+        }
+
+        void DrawController(VRCameraRig rig, VRInput input, int h)
+        {
+            var cams = rig.Cameras;
+            if (input.Hands[h].DevicePoseValid && m_ControllerModels.GetParts(h, input, m_Parts))
+            {
+                // The controller's own SteamVR model, placed at the device's raw pose.
+                Matrix4x4 device = rig.TrackingToWorld(input.Hands[h].DevicePose);
+                foreach (var part in m_Parts)
+                    DrawToEyes(part.Mesh, device * part.Local, part.Material, cams);
+            }
+            else
+            {
+                // Fallback until the model has loaded: box behind the tip pose, 3 x 3 x 12 cm.
+                Matrix4x4 m = rig.TrackingToWorld(input.Hands[h].TrackingPose)
+                              * Matrix4x4.TRS(new Vector3(0f, 0f, -0.06f), Quaternion.identity, new Vector3(0.03f, 0.03f, 0.12f));
+                DrawToEyes(m_Cube, m, m_ControllerMat, cams);
+            }
+        }
+
+        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map, VRPanelManager panels, VRPlacer placer, VRScenePicker scenePicker, VRPortals portals)
         {
             if (m_ControllerMat == null) return;
             var cams = rig.Cameras;
@@ -69,20 +98,7 @@ namespace MystaCloud.VREditor
             for (int h = 0; h < 2; h++)
             {
                 if (!input.Hands[h].PoseValid) continue;
-                if (input.Hands[h].DevicePoseValid && m_ControllerModels.GetParts(h, input, m_Parts))
-                {
-                    // The controller's own SteamVR model, placed at the device's raw pose.
-                    Matrix4x4 device = rig.TrackingToWorld(input.Hands[h].DevicePose);
-                    foreach (var part in m_Parts)
-                        DrawToEyes(part.Mesh, device * part.Local, part.Material, cams);
-                }
-                else
-                {
-                    // Fallback until the model has loaded: box behind the tip pose, 3 x 3 x 12 cm.
-                    Matrix4x4 m = rig.TrackingToWorld(input.Hands[h].TrackingPose)
-                                  * Matrix4x4.TRS(new Vector3(0f, 0f, -0.06f), Quaternion.identity, new Vector3(0.03f, 0.03f, 0.12f));
-                    DrawToEyes(m_Cube, m, m_ControllerMat, cams);
-                }
+                DrawController(rig, input, h);
 
                 if (scenePicker.UsesHand((Hand)h))
                 {
@@ -98,13 +114,14 @@ namespace MystaCloud.VREditor
                     Line(placer.RayStart, placer.Point, k_RayWidth, paint, cams);
                     if (placer.OnSurface) Disc(placer.Point + placer.Normal * 0.003f, placer.Normal, 0.12f, Paint.Valid, cams);
                 }
-                else if (!manipulator.Holding && !panels.UsesHand((Hand)h) && !(h == (int)Hand.Right && (locomotion.Aiming || map.UsesRightHand)))
+                else if (!manipulator.Holding && !panels.UsesHand((Hand)h) && !portals.UsesHand((Hand)h) && !(h == (int)Hand.Right && (locomotion.Aiming || map.UsesRightHand)))
                     DrawPointer(rig, rig.TrackingToWorld(input.Hands[h].TrackingPose), (Hand)h, manipulator, picking);
             }
             DrawSelection(rig, picking);
             DrawPoints(rig, map);
             map.Draw(this, rig, input);
             panels.Draw(this, rig, input);
+            portals.Draw(this, rig, input);
 
             if (locomotion.Aiming && locomotion.ArcPoints.Count >= 2)
             {
@@ -221,7 +238,7 @@ namespace MystaCloud.VREditor
         static void DrawToEyes(Mesh mesh, Matrix4x4 matrix, Material mat, Camera[] cams)
         {
             foreach (var cam in cams)
-                Graphics.DrawMesh(mesh, matrix, mat, 0, cam, 0, null, false, false);
+                Graphics.DrawMesh(mesh, matrix, mat, VRCameraRig.Layer, cam, 0, null, false, false);
         }
 
         // Flat ribbon along the arc, widened sideways (perpendicular to travel, horizontal).

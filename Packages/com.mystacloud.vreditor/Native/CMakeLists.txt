@@ -22,14 +22,19 @@ if(NOT EXISTS "${PLUGIN_DIR}/libopenvr_api.so")
   message(FATAL_ERROR "[VREditor] ${PLUGIN_DIR}/libopenvr_api.so missing")
 endif()
 
-add_library(vreditor SHARED src/vreditor.cpp)
+# Screen capture (Linux) uses GLib/GIO and PipeWire headers only: the libraries are loaded with dlopen.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(CAPTURE_HEADERS REQUIRED gio-2.0 libpipewire-0.3)
+
+add_library(vreditor SHARED src/vreditor.cpp src/capture.cpp src/gamepad.cpp)
 target_include_directories(vreditor PRIVATE
   "${UNITY_PLUGINAPI_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openvr"
-  "${VULKAN_INCLUDE_DIR}")
+  "${VULKAN_INCLUDE_DIR}"
+  ${CAPTURE_HEADERS_INCLUDE_DIRS})
 # Link by -l so DT_NEEDED is the bare name (libopenvr_api.so has no SONAME); resolved via $ORIGIN.
 target_link_directories(vreditor PRIVATE "${PLUGIN_DIR}")
-target_link_libraries(vreditor PRIVATE openvr_api pthread)
+target_link_libraries(vreditor PRIVATE openvr_api pthread dl)
 target_compile_options(vreditor PRIVATE -Wall -Wextra -Wno-unused-parameter -fvisibility=hidden)
 target_link_options(vreditor PRIVATE -Wl,--no-undefined)
 set_target_properties(vreditor PROPERTIES

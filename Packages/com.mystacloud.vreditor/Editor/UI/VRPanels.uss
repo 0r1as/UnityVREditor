@@ -90,13 +90,7 @@
 .vre-panel .unity-base-slider__dragger { background-color: rgb(95, 95, 95); border-width: 0; border-radius: 6px; }
 .vre-panel .unity-repeat-button { background-color: rgb(34, 34, 34); border-width: 0; }
 .vre-panel .unity-scroller__low-button, .vre-panel .unity-scroller__high-button { display: none; }
-.vre-menu { flex-direction: row; justify-content: space-around; align-items: center; background-color: rgb(30, 30, 30); }
-.vre-menu .vre-button { flex-grow: 1; margin: 6px; font-size: 30px; height: 64px; }
-.vre-button.vre-on { background-color: rgb(44, 93, 135); }
-/* Expand arrows: big and light enough to see and hit. */
-.vre-panel .unity-tree-view__item-toggle { width: 44px; height: 44px; margin-right: 4px; }
-.vre-panel .unity-toggle__checkmark { width: 32px; height: 32px; -unity-background-image-tint-color: rgb(210, 210, 210); }
-.vre-panel .unity-tree-view__item-indent { width: 30px; }
+
 
 /* Inspector */
 .vre-hint { margin: 40px 24px; color: rgb(150, 150, 150); white-space: normal; }
@@ -167,3 +161,29 @@
 .vre-row.vre-on { background-color: rgb(44, 93, 135); }
 .vre-material-header { -unity-font-style: bold; margin: 18px 0 4px 8px; color: rgb(200, 200, 200); }
 .vre-material-note { margin: 10px 8px 4px 8px; color: rgb(150, 150, 150); white-space: normal; font-size: 24px; }
+.vre-inspector-actions { flex-direction: row; margin-top: 10px; }
+.vre-inspector-actions .vre-button { flex-grow: 1; margin: 0 6px 0 0; height: 52px; }
+.vre-button.vre-danger { color: rgb(255, 140, 130); }
+
+/* VR screens: the bar under the picture, the "add a screen" list, messages. */
+.vre-screen-bar { flex-direction: row; align-items: center; padding: 0 6px 0 16px; background-color: rgb(28, 28, 28); }
+.vre-screen-bar .vre-button { height: 56px; }
+.vre-screen-title { flex-grow: 1; flex-shrink: 1; font-size: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vre-list { flex-grow: 1; padding: 8px; }
+.vre-row.vre-button { -unity-text-align: middle-left; background-color: rgba(0, 0, 0, 0); margin: 2px 0; }
+.vre-row.vre-button:hover { background-color: rgb(62, 62, 62); }
+.vre-screen-choose { height: 72px; margin: 8px 0; background-color: rgb(44, 93, 135); }
+.vre-note { margin: 10px 8px; color: rgb(150, 150, 150); white-space: normal; font-size: 24px; }
+.vre-message { margin: 20px 24px; white-space: normal; flex-grow: 1; }
+.vre-message-ok { align-self: flex-end; margin: 0 20px 20px 0; min-width: 140px; }
+
+/* Radial menu (left grip): translucent slices drawn as a mesh, labels on top. */
+.vre-panel.vre-radial { background-color: rgba(0, 0, 0, 0); }
+.vre-radial-ring { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.vre-radial-cell { position: absolute; justify-content: center; align-items: center; }
+.vre-radial-icon { width: 44px; height: 44px; margin-bottom: 4px; }
+.vre-radial-label { -unity-text-align: middle-center; white-space: normal; font-size: 19px; color: rgb(225, 225, 228); }
+.vre-radial-label.vre-radial-hot { color: rgb(255, 255, 255); -unity-font-style: bold; }
+.vre-radial-centre { position: absolute; justify-content: center; align-items: center; }
+.vre-radial-title { font-size: 26px; color: rgb(235, 235, 238); -unity-text-align: middle-center; }
+.vre-radial-detail { font-size: 18px; color: rgb(165, 165, 170); -unity-text-align: middle-center; white-space: normal; margin-top: 4px; }

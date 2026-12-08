@@ -122,6 +122,121 @@
       ],
       "chords": [],
       "skeleton": []
+    },
+    "/actions/vreditor_play": {
+      "sources": [
+        {
+          "path": "/user/hand/left/input/trackpad",
+          "mode": "trackpad",
+          "parameters": {},
+          "inputs": {
+            "position": {
+              "output": "/actions/vreditor_play/in/ls"
+            },
+            "click": {
+              "output": "/actions/vreditor_play/in/ls_click"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/trackpad",
+          "mode": "trackpad",
+          "parameters": {},
+          "inputs": {
+            "position": {
+              "output": "/actions/vreditor_play/in/rs"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/trigger",
+          "mode": "trigger",
+          "parameters": {},
+          "inputs": {
+            "pull": {
+              "output": "/actions/vreditor_play/in/lt"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/trigger",
+          "mode": "trigger",
+          "parameters": {},
+          "inputs": {
+            "pull": {
+              "output": "/actions/vreditor_play/in/rt"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/trackpad",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/a"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/grip",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/lb"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/grip",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/rb"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/application_menu",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/back"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/application_menu",
+          "mode": "button",
+          "parameters": {},
+          "inputs": {
+            "click": {
+              "output": "/actions/vreditor_play/in/start"
+            }
+          }
+        }
+      ],
+      "poses": [
+        {
+          "output": "/actions/vreditor_play/in/grip_pose",
+          "path": "/user/hand/left/pose/grip"
+        },
+        {
+          "output": "/actions/vreditor_play/in/grip_pose",
+          "path": "/user/hand/right/pose/grip"
+        },
+        {
+          "output": "/actions/vreditor_play/in/aim_pose",
+          "path": "/user/hand/left/pose/tip"
+        },
+        {
+          "output": "/actions/vreditor_play/in/aim_pose",
+          "path": "/user/hand/right/pose/tip"
+        }
+      ]
     }
   }
 }

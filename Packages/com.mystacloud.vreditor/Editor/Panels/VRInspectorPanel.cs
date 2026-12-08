@@ -150,7 +150,73 @@ namespace MystaCloud.VREditor
                 $"Tag {go.tag}    Layer {LayerMask.LayerToName(go.layer)}" + (others > 0 ? $"    (+{others} more selected; showing this one)" : "")));
             info.AddToClassList("vre-dim");
             header.Add(info);
+
+            var actions = new VisualElement();
+            actions.AddToClassList("vre-inspector-actions");
+            string what = others > 0 ? $"{others + 1} objects" : "";
+            actions.Add(MakeButton(others > 0 ? $"Duplicate {what}" : "Duplicate", DuplicateSelection));
+            var delete = MakeButton(others > 0 ? $"Delete {what}" : "Delete", DeleteSelection);
+            delete.AddToClassList("vre-danger");
+            actions.Add(delete);
+            header.Add(actions);
             m_Scroll.Add(header);
+        }
+
+        // The selected scene objects, without children of other selected ones (what Unity's own
+        // Duplicate/Delete act on).
+        static GameObject[] SelectedSceneObjects() =>
+            Selection.GetTransforms(SelectionMode.TopLevel | SelectionMode.Editable)
+                .Where(t => t.gameObject.scene.IsValid()).Select(t => t.gameObject).ToArray();
+
+        /// <summary>Like Ctrl+D on the desktop: copies keep their prefab links and get names like "Crate (1)", and become the selection.</summary>
+        void DuplicateSelection()
+        {
+            var objects = SelectedSceneObjects();
+            if (objects.Length == 0) return;
+            Selection.objects = objects;
+            Undo.IncrementCurrentGroup();
+            Unsupported.DuplicateGameObjectsUsingPasteboard();
+            Undo.IncrementCurrentGroup();
+            VRLog.Info($"Duplicated {(objects.Length == 1 ? objects[0].name : objects.Length + " objects")}; grab the copy to move it");
+            m_Dirty = true;
+        }
+
+        void DeleteSelection()
+        {
+            var objects = SelectedSceneObjects();
+            // Parts of a prefab instance can't be removed in the scene (Unity's own Delete would stop
+            // with a desktop dialog, out of sight in VR).
+            var locked = objects.Where(go => PrefabUtility.IsPartOfPrefabInstance(go) && !PrefabUtility.IsOutermostPrefabInstanceRoot(go)
+                                             && !PrefabUtility.IsAddedGameObjectOverride(go)).ToArray();
+            if (locked.Length > 0)
+            {
+                ShowMessage(locked.Length == 1
+                    ? $"{locked[0].name} is part of the prefab {PrefabUtility.GetOutermostPrefabInstanceRoot(locked[0]).name}, so it can't be deleted here. Delete the whole prefab, turn this part off (the box by its name), or remove it in the prefab itself."
+                    : $"{locked.Length} of the selected objects are parts of prefabs, so they can't be deleted here. Nothing was deleted.");
+                return;
+            }
+            if (objects.Length == 0) return;
+            string name = objects.Length == 1 ? objects[0].name : objects.Length + " objects";
+            VRUndoGroup.Once($"VR Delete {name}", () =>
+            {
+                foreach (var go in objects)
+                    if (go != null) Undo.DestroyObjectImmediate(go);
+            });
+            VRLog.Info($"Deleted {name} (undo brings it back)");
+            m_Dirty = true;
+        }
+
+        void ShowMessage(string text)
+        {
+            var box = new VisualElement();
+            var label = new Label(text);
+            label.style.whiteSpace = WhiteSpace.Normal;
+            box.Add(label);
+            var buttons = new VisualElement();
+            buttons.AddToClassList("vre-field-buttons");
+            buttons.Add(MakeButton("OK", CloseOverlay));
+            box.Add(buttons);
+            ShowOverlay(box);
         }
 
         void BuildTransform(Transform t)

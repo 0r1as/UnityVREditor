@@ -3,6 +3,10 @@
     {
       "name": "/actions/vreditor",
       "usage": "leftright"
+    },
+    {
+      "name": "/actions/vreditor_play",
+      "usage": "single"
     }
   ],
   "actions": [
@@ -49,6 +53,94 @@
     {
       "name": "/actions/vreditor/out/haptic",
       "type": "vibration"
+    },
+    {
+      "name": "/actions/vreditor_play/in/ls",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/vreditor_play/in/rs",
+      "type": "vector2"
+    },
+    {
+      "name": "/actions/vreditor_play/in/lt",
+      "type": "vector1"
+    },
+    {
+      "name": "/actions/vreditor_play/in/rt",
+      "type": "vector1"
+    },
+    {
+      "name": "/actions/vreditor_play/in/a",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/b",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/x",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/y",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/lb",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/rb",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/back",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/start",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/ls_click",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/rs_click",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/dpad_up",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/dpad_down",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/dpad_left",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/dpad_right",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/vreditor_play/in/grip_pose",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/vreditor_play/in/aim_pose",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/vreditor_play/in/lg",
+      "type": "vector1"
+    },
+    {
+      "name": "/actions/vreditor_play/in/rg",
+      "type": "vector1"
     }
   ],
   "default_bindings": [
@@ -83,7 +175,30 @@
       "/actions/vreditor/in/redo": "Redo",
       "/actions/vreditor/in/stick_click": "Stick click (fly boost / fine rotate)",
       "/actions/vreditor/in/map": "Map",
-      "/actions/vreditor/in/save_point": "Save teleport point"
+      "/actions/vreditor/in/save_point": "Save teleport point",
+      "/actions/vreditor_play": "VR Editor: Play Mode (gamepad)",
+      "/actions/vreditor_play/in/ls": "Left stick",
+      "/actions/vreditor_play/in/rs": "Right stick",
+      "/actions/vreditor_play/in/lt": "Left trigger (LT)",
+      "/actions/vreditor_play/in/rt": "Right trigger (RT)",
+      "/actions/vreditor_play/in/a": "A",
+      "/actions/vreditor_play/in/b": "B",
+      "/actions/vreditor_play/in/x": "X",
+      "/actions/vreditor_play/in/y": "Y",
+      "/actions/vreditor_play/in/lb": "Left bumper (LB)",
+      "/actions/vreditor_play/in/rb": "Right bumper (RB)",
+      "/actions/vreditor_play/in/back": "Back / View",
+      "/actions/vreditor_play/in/start": "Start / Menu",
+      "/actions/vreditor_play/in/ls_click": "Left stick click",
+      "/actions/vreditor_play/in/rs_click": "Right stick click",
+      "/actions/vreditor_play/in/dpad_up": "D-pad up",
+      "/actions/vreditor_play/in/dpad_down": "D-pad down",
+      "/actions/vreditor_play/in/dpad_left": "D-pad left",
+      "/actions/vreditor_play/in/dpad_right": "D-pad right",
+      "/actions/vreditor_play/in/grip_pose": "Grip pose (VR games)",
+      "/actions/vreditor_play/in/aim_pose": "Aim pose (VR games)",
+      "/actions/vreditor_play/in/lg": "Left grip (VR games)",
+      "/actions/vreditor_play/in/rg": "Right grip (VR games)"
     }
   ]
 }
