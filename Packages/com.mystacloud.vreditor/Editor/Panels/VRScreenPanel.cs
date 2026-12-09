@@ -99,7 +99,7 @@ namespace MystaCloud.VREditor
     sealed class VRScreenPickerPanel : VRPanel
     {
         public static readonly Vector2 PanelSize = new Vector2(0.5f, 0.42f);
-        public const string Id = "screenpicker";
+        public new const string Id = "screenpicker";
 
         /// <summary>A source was chosen: (source, title).</summary>
         public event Action<string, string> Chosen;
@@ -163,7 +163,7 @@ namespace MystaCloud.VREditor
     sealed class VRMessagePanel : VRPanel
     {
         public static readonly Vector2 PanelSize = new Vector2(0.5f, 0.2f);
-        public const string Id = "message";
+        public new const string Id = "message";
 
         public VRMessagePanel(string title, string text) : base(Id, PanelSize)
         {

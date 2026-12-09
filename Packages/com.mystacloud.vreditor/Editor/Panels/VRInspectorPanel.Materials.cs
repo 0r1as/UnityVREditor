@@ -159,8 +159,9 @@ namespace MystaCloud.VREditor
             }
             if (parts.Length == 1)
             {
-                var type = AppDomain.CurrentDomain.GetAssemblies().Select(asm => asm.GetType(parts[0], false)).FirstOrDefault(t => t != null && t.IsEnum)
-                           ?? TypeCache.GetTypesDerivedFrom<Enum>().FirstOrDefault(t => t.Name == parts[0] || t.FullName == parts[0]);
+                // [Enum(UnityEngine.Rendering.BlendMode)]: a full name first, then a short one.
+                var enums = TypeCache.GetTypesDerivedFrom<Enum>();
+                var type = enums.FirstOrDefault(t => t.FullName == parts[0]) ?? enums.FirstOrDefault(t => t.Name == parts[0]);
                 if (type == null) return false;
                 names = Enum.GetNames(type);
                 values = names.Select(n => Convert.ToSingle(Enum.Parse(type, n))).ToArray();

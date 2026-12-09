@@ -1,7 +1,10 @@
 {
   "name": "com.mystacloud.vreditor",
   "displayName": "VR Scene Editor",
-  "version": "0.2.13",
-  "unity": "6000.6",
-  "description": "Edit Unity scenes in SteamVR while in Edit Mode (OpenVR + Vulkan native plugin)."
+  "version": "0.3.0",
+  "unity": "2021.3",
+  "description": "Edit Unity scenes in VR with SteamVR, in Edit Mode. Windows and Linux; any graphics API; Built-in and URP.",
+  "author": {
+    "name": "MystaCloud"
+  }
 }
