@@ -12,7 +12,7 @@ namespace MystaCloud.VREditor
     /// the eye cameras only. Controller rays become pointer events sent straight to the panel.
     /// Its pose is relative to the camera rig, so it comes along when you fly or teleport.
     /// </summary>
-    class VRPanel : IDisposable
+    partial class VRPanel : IDisposable
     {
         static string k_ThemePath => VRPaths.Asset("Editor/UI/VRPanelTheme.tss");
         static string k_StylePath => VRPaths.Asset("Editor/UI/VRPanels.uss");

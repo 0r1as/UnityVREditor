@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
+using UnityEditor;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using Valve.VR;
@@ -48,9 +51,19 @@ namespace MystaCloud.VREditor
 
         ulong m_ActionSet, m_Pose, m_Fly, m_StickClick, m_TeleportTurn, m_Select, m_Grab, m_Undo, m_Redo, m_Map, m_SavePoint, m_Haptic;
         readonly ulong[] m_HandSource = new ulong[2];
+        // Steam Link's real controllers' device paths per hand (0: none), and hand-tracking devices (any driver; Steam
+        // Link's pretend to be Quest 2 controllers), which are ignored. Rescanned every second.
+        readonly ulong[] m_SteamLinkController = new ulong[2];
+        readonly uint[] m_SteamLinkDevice = { OpenVR.k_unTrackedDeviceIndexInvalid, OpenVR.k_unTrackedDeviceIndexInvalid };
+        readonly HashSet<uint> m_HandTrackers = new HashSet<uint>();
+        readonly bool[] m_HandTracked = new bool[2]; // a hand-tracking device claims this hand
+        bool m_SteamLinkHmd, m_LoggedOriginsError; // the headset streams through Steam Link: only its real controllers give input
+        readonly ulong[] m_Origins = new ulong[16];
+        double m_NextScan;
         readonly VRActiveActionSet_t[] m_ActiveSets = new VRActiveActionSet_t[1];
         readonly VRActiveActionSet_t[] m_PlaySets = new VRActiveActionSet_t[2];
         ulong m_GripPose, m_AimPose, m_PadLg, m_PadRg;
+        ulong m_DevicePose; // optional: /pose/raw, for when SteamVR marks the device's own pose invalid
 
         /// <summary>Play Mode: analog grip per hand (0..1), for VR games; -1 if the bindings have none.</summary>
         public readonly float[] Grip = { -1f, -1f };
@@ -140,6 +153,7 @@ namespace MystaCloud.VREditor
                 if (k_PadButtons[i] != "guide") ok &= Handle(input.GetActionHandle(a + k_PadButtons[i], ref m_PadButtonActions[i]), k_PadButtons[i]);
             m_PlaySets[1] = new VRActiveActionSet_t { ulActionSet = m_PlaySet };
             // Optional: older manifests (or bindings) without them fall back to the tip pose.
+            if (input.GetActionHandle(k_ActionSet + "/in/device_pose", ref m_DevicePose) != EVRInputError.None) m_DevicePose = 0;
             if (input.GetActionHandle(a + "grip_pose", ref m_GripPose) != EVRInputError.None) m_GripPose = 0;
             if (input.GetActionHandle(a + "aim_pose", ref m_AimPose) != EVRInputError.None) m_AimPose = 0;
             if (input.GetActionHandle(a + "lg", ref m_PadLg) != EVRInputError.None) m_PadLg = 0;
@@ -197,22 +211,32 @@ namespace MystaCloud.VREditor
             if (play) ReadPad(input);
             else Pad = default;
 
-            Fly = ReadAnalog(input, m_Fly);
-            TeleportTurn = ReadAnalog(input, m_TeleportTurn);
-            Undo.Set(ReadDigital(input, m_Undo));
-            Redo.Set(ReadDigital(input, m_Redo));
-            Map.Set(ReadDigital(input, m_Map));
-            SavePoint.Set(ReadDigital(input, m_SavePoint));
+            ScanSteamLink(input);
+            // With Steam Link controllers, the buttons not tied to a hand come from that hand's controller too (left:
+            // fly, map, save point; right: turn/teleport, undo, redo), so Steam Link's hand tracking can't press them.
+            ulong left = m_SteamLinkController[0], right = m_SteamLinkController[1];
+            bool ignoreLeft = HandIgnored(0), ignoreRight = HandIgnored(1);
+            Fly = ignoreLeft ? Vector2.zero : ReadAnalog(input, m_Fly, left);
+            TeleportTurn = ignoreRight ? Vector2.zero : ReadAnalog(input, m_TeleportTurn, right);
+            Undo.Set(!ignoreRight && ReadDigital(input, m_Undo, right));
+            Redo.Set(!ignoreRight && ReadDigital(input, m_Redo, right));
+            Map.Set(!ignoreLeft && ReadDigital(input, m_Map, left));
+            SavePoint.Set(!ignoreLeft && ReadDigital(input, m_SavePoint, left));
 
             for (int h = 0; h < 2; h++)
             {
-                Hands[h].Select.Set(ReadDigital(input, m_Select, m_HandSource[h]));
-                Hands[h].Grab.Set(ReadDigital(input, m_Grab, m_HandSource[h]));
-                Hands[h].StickClick.Set(ReadDigital(input, m_StickClick, m_HandSource[h]));
+                ulong source = m_SteamLinkController[h] != 0 ? m_SteamLinkController[h] : m_HandSource[h];
+                // Hand tracking (last frame's device) is ignored: the hand counts as not there.
+                bool ignored = HandIgnored(h);
+                Hands[h].Select.Set(!ignored && ReadDigital(input, m_Select, source));
+                Hands[h].Grab.Set(!ignored && ReadDigital(input, m_Grab, source));
+                Hands[h].StickClick.Set(!ignored && ReadDigital(input, m_StickClick, source));
 
                 var pose = new InputPoseActionData_t();
                 err = input.GetPoseActionDataRelativeToNow(m_Pose, ETrackingUniverseOrigin.TrackingUniverseStanding, predictSeconds,
-                    ref pose, (uint)Marshal.SizeOf(typeof(InputPoseActionData_t)), m_HandSource[h]);
+                    ref pose, (uint)Marshal.SizeOf(typeof(InputPoseActionData_t)), source);
+                if (ignored && err == EVRInputError.None && pose.bActive) DeviceOf(input, pose.activeOrigin, h); // notice when it's back to a controller
+                if (ignored) continue;
                 if (err == EVRInputError.None && pose.bActive && pose.pose.bPoseIsValid)
                 {
                     Hands[h].PoseValid = true;
@@ -220,16 +244,30 @@ namespace MystaCloud.VREditor
                 }
                 if (play)
                 {
-                    Hands[h].GripValid = ReadPose(input, m_GripPose, predictSeconds, m_HandSource[h], out Hands[h].GripPose);
-                    Hands[h].AimValid = ReadPose(input, m_AimPose, predictSeconds, m_HandSource[h], out Hands[h].AimPose);
+                    Hands[h].GripValid = ReadPose(input, m_GripPose, predictSeconds, source, out Hands[h].GripPose);
+                    Hands[h].AimValid = ReadPose(input, m_AimPose, predictSeconds, source, out Hands[h].AimPose);
                 }
-                Hands[h].Source = m_HandSource[h];
-                Hands[h].DeviceIndex = err == EVRInputError.None && pose.bActive ? DeviceOf(input, pose.activeOrigin, h) : OpenVR.k_unTrackedDeviceIndexInvalid;
+                Hands[h].Source = source;
+                // The Steam Link controller we read from is the device (its model, its raw pose); otherwise ask SteamVR.
+                Hands[h].DeviceIndex = m_SteamLinkController[h] != 0 ? m_SteamLinkDevice[h]
+                    : err == EVRInputError.None && pose.bActive ? DeviceOf(input, pose.activeOrigin, h) : OpenVR.k_unTrackedDeviceIndexInvalid;
+                if (m_SteamLinkController[h] != 0 && m_DeviceCache[h] != m_SteamLinkDevice[h])
+                {
+                    m_OriginCache[h] = 0;
+                    m_DeviceCache[h] = m_SteamLinkDevice[h];
+                    LogDevice(h, m_SteamLinkDevice[h], "");
+                }
                 uint d = Hands[h].DeviceIndex;
                 if (d < devicePoses.Length && devicePoses[d].bPoseIsValid)
                 {
                     Hands[h].DevicePoseValid = true;
                     Hands[h].DevicePose = VRCameraRig.ToUnity(devicePoses[d].mDeviceToAbsoluteTracking);
+                }
+                else
+                {
+                    // Some runtimes (SteamVR beta with Steam Link on Quest) mark the controller's device pose invalid
+                    // while its input poses work: the raw pose action is the same pose.
+                    Hands[h].DevicePoseValid = ReadPose(input, m_DevicePose, predictSeconds, source, out Hands[h].DevicePose);
                 }
             }
         }
@@ -257,7 +295,133 @@ namespace MystaCloud.VREditor
             var err = input.GetOriginTrackedDeviceInfo(origin, ref info, (uint)Marshal.SizeOf(typeof(InputOriginInfo_t)));
             m_OriginCache[hand] = origin;
             m_DeviceCache[hand] = err == EVRInputError.None ? info.trackedDeviceIndex : OpenVR.k_unTrackedDeviceIndexInvalid;
+            LogDevice(hand, m_DeviceCache[hand], info.rchRenderModelComponentName);
             return m_DeviceCache[hand];
+        }
+
+        /// <summary>
+        /// Finds Steam Link's devices among the ones SteamVR routes our pose action from: its real controllers (input
+        /// is read from them only, whatever else claims the hand) and its hand tracking (ignored).
+        /// </summary>
+        void ScanSteamLink(CVRInput input)
+        {
+            double now = EditorApplication.timeSinceStartup;
+            if (now < m_NextScan) return;
+            m_NextScan = now + 0.25;
+            var sys = OpenVR.System;
+            if (sys == null) return;
+            // Any connected Steam Link headset (device 0 can be Steam Link's "Disconnected VRLink Headset" placeholder).
+            bool steamLinkHmd = false;
+            for (uint i = 0; i < OpenVR.k_unMaxTrackedDeviceCount && !steamLinkHmd; i++)
+                steamLinkHmd = sys.GetTrackedDeviceClass(i) == ETrackedDeviceClass.HMD && sys.IsTrackedDeviceConnected(i)
+                               && StringProp(sys, i, ETrackedDeviceProperty.Prop_RegisteredDeviceType_String).IndexOf("VRLINK", StringComparison.OrdinalIgnoreCase) >= 0;
+            ListDevicesIfChanged(sys);
+            if (steamLinkHmd != m_SteamLinkHmd)
+            {
+                m_SteamLinkHmd = steamLinkHmd;
+                VRLog.Info(steamLinkHmd ? "Steam Link headset: input only from its controllers (hand tracking ignored)" : "Headset isn't on Steam Link: input from whatever SteamVR assigns");
+            }
+            Array.Clear(m_Origins, 0, m_Origins.Length);
+            var originsErr = input.GetActionOrigins(m_ActionSet, m_Pose, m_Origins);
+            if (originsErr != EVRInputError.None)
+            {
+                if (!m_LoggedOriginsError) VRLog.Warn($"SteamVR Input: GetActionOrigins failed ({originsErr}); can't tell controllers from hand tracking");
+                m_LoggedOriginsError = true;
+                return;
+            }
+            ulong[] controller = new ulong[2];
+            uint[] controllerDevice = { OpenVR.k_unTrackedDeviceIndexInvalid, OpenVR.k_unTrackedDeviceIndexInvalid };
+            m_HandTrackers.Clear();
+            m_HandTracked[0] = m_HandTracked[1] = false;
+            foreach (ulong origin in m_Origins)
+            {
+                if (origin == OpenVR.k_ulInvalidInputValueHandle) continue;
+                var info = new InputOriginInfo_t();
+                if (input.GetOriginTrackedDeviceInfo(origin, ref info, (uint)Marshal.SizeOf(typeof(InputOriginInfo_t))) != EVRInputError.None) continue;
+                uint d = info.trackedDeviceIndex;
+                if (d == OpenVR.k_unTrackedDeviceIndexInvalid || !sys.IsTrackedDeviceConnected(d)) continue;
+                // e.g. "oculus/VRLINKQ3_Controller_Left" (controller), "vrlink/VRLINKQ_Hand_Left" (hand tracking)
+                string type = StringProp(sys, d, ETrackedDeviceProperty.Prop_RegisteredDeviceType_String);
+                string model = StringProp(sys, d, ETrackedDeviceProperty.Prop_ModelNumber_String);
+                // SteamVR shows hand tracking with a hand icon: that's the most reliable sign across drivers.
+                string icon = StringProp(sys, d, ETrackedDeviceProperty.Prop_NamedIconPathDeviceReady_String);
+                if (icon.IndexOf("hand", StringComparison.OrdinalIgnoreCase) >= 0) model += " Hand Tracker (icon)";
+                // Hand tracking from any driver is ignored (Steam Link: "vrlink/VRLINKQ_Hand_Left", "Hand Tracker" models).
+                var role = sys.GetControllerRoleForTrackedDeviceIndex(d);
+                int h = role == ETrackedControllerRole.LeftHand ? 0 : role == ETrackedControllerRole.RightHand ? 1 : -1;
+                if (type.IndexOf("_Hand_", StringComparison.OrdinalIgnoreCase) >= 0 || model.IndexOf("Hand Track", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    m_HandTrackers.Add(d);
+                    if (h < 0) h = type.IndexOf("Left", StringComparison.OrdinalIgnoreCase) >= 0 || model.IndexOf("Left", StringComparison.OrdinalIgnoreCase) >= 0 ? 0
+                        : type.IndexOf("Right", StringComparison.OrdinalIgnoreCase) >= 0 || model.IndexOf("Right", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : -1;
+                    if (h >= 0) m_HandTracked[h] = true;
+                    else m_HandTracked[0] = m_HandTracked[1] = true;
+                    continue;
+                }
+                if (type.IndexOf("VRLINK", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (h >= 0 && controller[h] == 0) { controller[h] = info.devicePath; controllerDevice[h] = d; }
+            }
+            for (int h = 0; h < 2; h++)
+            {
+                m_SteamLinkDevice[h] = controllerDevice[h];
+                if (controller[h] == m_SteamLinkController[h]) continue;
+                m_SteamLinkController[h] = controller[h];
+                VRLog.Info(controller[h] != 0
+                    ? $"{(h == 0 ? "Left" : "Right")} hand: Steam Link controller (Steam Link hand tracking ignored)"
+                    : $"{(h == 0 ? "Left" : "Right")} hand: no Steam Link controller{(m_SteamLinkHmd || m_HandTracked[h] ? "; hand tracking ignored, so this hand does nothing until a controller is back" : ", using what SteamVR assigns")}");
+            }
+        }
+
+        /// <summary>
+        /// No real Steam Link controller for this hand, and hand tracking claims it (or drove it last frame): its input
+        /// is ignored. Pinches arrive as button presses even when the hand's pose isn't routed to us.
+        /// </summary>
+        bool HandIgnored(int h) => m_SteamLinkController[h] == 0 && (m_SteamLinkHmd || m_HandTracked[h] || m_HandTrackers.Contains(m_DeviceCache[h]));
+
+        string m_DeviceList;
+
+        /// <summary>Logs every connected tracked device when the set changes (to see what each driver reports).</summary>
+        void ListDevicesIfChanged(CVRSystem sys)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (uint i = 0; i < OpenVR.k_unMaxTrackedDeviceCount; i++)
+            {
+                if (!sys.IsTrackedDeviceConnected(i)) continue;
+                sb.Append($"\n  {i}: {sys.GetTrackedDeviceClass(i)} {sys.GetControllerRoleForTrackedDeviceIndex(i)}, registered '{StringProp(sys, i, ETrackedDeviceProperty.Prop_RegisteredDeviceType_String)}', " +
+                          $"model '{StringProp(sys, i, ETrackedDeviceProperty.Prop_ModelNumber_String)}', icon '{StringProp(sys, i, ETrackedDeviceProperty.Prop_NamedIconPathDeviceReady_String)}'");
+            }
+            string list = sb.ToString();
+            if (list == m_DeviceList) return;
+            m_DeviceList = list;
+            VRLog.Info("SteamVR devices:" + list);
+        }
+
+        static string StringProp(CVRSystem sys, uint device, ETrackedDeviceProperty p)
+        {
+            var e = ETrackedPropertyError.TrackedProp_Success;
+            uint n = sys.GetStringTrackedDeviceProperty(device, p, null, 0, ref e);
+            if (n <= 1) return "";
+            var sb = new System.Text.StringBuilder((int)n);
+            sys.GetStringTrackedDeviceProperty(device, p, sb, n, ref e);
+            return sb.ToString();
+        }
+
+        static void LogDevice(int hand, uint device, string component)
+        {
+            var sys = OpenVR.System;
+            if (sys == null || device == OpenVR.k_unTrackedDeviceIndexInvalid) return;
+            string Prop(ETrackedDeviceProperty p)
+            {
+                var e = ETrackedPropertyError.TrackedProp_Success;
+                uint n = sys.GetStringTrackedDeviceProperty(device, p, null, 0, ref e);
+                if (n <= 1) return "-";
+                var sb = new System.Text.StringBuilder((int)n);
+                sys.GetStringTrackedDeviceProperty(device, p, sb, n, ref e);
+                return sb.ToString();
+            }
+            VRLog.Info($"{(hand == 0 ? "Left" : "Right")} hand input now from device {device}: class {sys.GetTrackedDeviceClass(device)}, " +
+                       $"controller type '{Prop(ETrackedDeviceProperty.Prop_ControllerType_String)}', model '{Prop(ETrackedDeviceProperty.Prop_ModelNumber_String)}', " +
+                       $"render model '{Prop(ETrackedDeviceProperty.Prop_RenderModelName_String)}', registered '{Prop(ETrackedDeviceProperty.Prop_RegisteredDeviceType_String)}', serial '{Prop(ETrackedDeviceProperty.Prop_SerialNumber_String)}', component '{component}'");
         }
 
         void ReleaseButtons()
@@ -277,13 +441,14 @@ namespace MystaCloud.VREditor
         public void Pulse(Hand hand, float seconds = 0.05f, float amplitude = 0.6f)
         {
             if (!Ready) return;
-            OpenVR.Input.TriggerHapticVibrationAction(m_Haptic, 0f, seconds, 160f, amplitude, m_HandSource[(int)hand]);
+            ulong steamLink = m_SteamLinkController[(int)hand];
+            OpenVR.Input.TriggerHapticVibrationAction(m_Haptic, 0f, seconds, 160f, amplitude, steamLink != 0 ? steamLink : m_HandSource[(int)hand]);
         }
 
-        static Vector2 ReadAnalog(CVRInput input, ulong action)
+        static Vector2 ReadAnalog(CVRInput input, ulong action, ulong source = OpenVR.k_ulInvalidInputValueHandle)
         {
             var d = new InputAnalogActionData_t();
-            var err = input.GetAnalogActionData(action, ref d, (uint)Marshal.SizeOf(typeof(InputAnalogActionData_t)), OpenVR.k_ulInvalidInputValueHandle);
+            var err = input.GetAnalogActionData(action, ref d, (uint)Marshal.SizeOf(typeof(InputAnalogActionData_t)), source);
             return err == EVRInputError.None && d.bActive ? new Vector2(d.x, d.y) : Vector2.zero;
         }
 

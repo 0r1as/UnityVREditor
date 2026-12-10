@@ -1,8 +1,9 @@
 # VR Scene Editor: Manual
 
 Edit your Unity scenes in VR with SteamVR, in Edit Mode. Fly around your scene at real scale, select, grab, move,
-rotate and scale objects with your hands, browse the project, edit components and materials, place prefabs,
-look at your desktop on screens in VR, and press Play to test your game in the headset. Every change goes
+rotate and scale objects with your hands (with surface, grid and rotation snapping), browse the project, add and
+edit components and materials, place and paint prefabs, sculpt and paint terrain, read the Console, look at your
+desktop on screens in VR, and press Play to test your game in the headset. Every change goes
 through Unity's Undo, so Ctrl+Z (or the controller's undo button) works.
 
 1. [Requirements](#requirements)
@@ -10,13 +11,15 @@ through Unity's Undo, so Ctrl+Z (or the controller's undo button) works.
 3. [Starting and stopping](#starting-and-stopping)
 4. [Controls](#controls)
 5. [Panels: Project, Hierarchy, Inspector](#panels-project-hierarchy-inspector)
-6. [Desktop screens](#desktop-screens)
-7. [Passthrough portals](#passthrough-portals)
-8. [Play](#play)
-9. [Where things are saved](#where-things-are-saved)
-10. [Updating and removing](#updating-and-removing)
-11. [Troubleshooting](#troubleshooting)
-12. [Known limits](#known-limits)
+6. [Tools: snapping, prefab brush, terrain](#tools-snapping-prefab-brush-terrain)
+7. [Console and Undo History](#console-and-undo-history)
+8. [Desktop screens](#desktop-screens)
+9. [Passthrough portals](#passthrough-portals)
+10. [Play](#play)
+11. [Where things are saved](#where-things-are-saved)
+12. [Updating and removing](#updating-and-removing)
+13. [Troubleshooting](#troubleshooting)
+14. [Known limits](#known-limits)
 
 ## Requirements
 
@@ -66,7 +69,8 @@ undo/redo depend on the controller (see the table after this one).
 | Right stick up/down on the map | Zoom |
 | Right grip on the map, drag | Move the map around |
 | Save point button | Save where you stand and face (per scene). On a flag on the map: delete it |
-| Hold left grip (not on a panel) | **Radial menu** on the left controller: Project, Hierarchy, Inspector, Desktop Screen, Passthrough Portal, Save Scenes, Play. Tilt the left stick towards one and let the stick go to choose it; let go of the grip to cancel |
+| Hold left grip (not on a panel) | **Radial menu** on the left controller: Project, Hierarchy, Inspector, Tools, Console, Undo History, Desktop Screen, Passthrough Portal, Save Scenes, Play. Tilt the left stick towards one and let the stick go to choose it; let go of the grip to cancel |
+| Brush on (Tools panel): right trigger | Paint prefabs, or sculpt / paint terrain, where you point. Right grip turns the brush off |
 | Point at a panel + trigger | Click |
 | Point at a panel + that hand's stick | Scroll (up/down), step a number (left/right) |
 | Grip on a panel or screen | Move it |
@@ -111,8 +115,47 @@ Open them from the radial menu. They stay where you put them (grip moves them) a
   can't be changed: **Make editable copy** puts a copy in `Assets/Materials` and assigns it.
 - Duplicate works like Ctrl+D. Parts of a prefab instance can't be deleted in the scene: turn them off instead,
   or edit the prefab.
+- **Add Component** (under the name): every component Unity's own Add Component offers, with the same names and
+  groups, plus your scripts. Search filters as you type. **Paste** adds a copy of the last copied component.
+- **⋯** on a component's title bar: Copy Component, Paste Values (onto the same kind of component), Paste As New,
+  Move Up / Move Down, Remove Component. A component another one needs (e.g. a Rigidbody under a joint) can't be
+  removed until that one is gone. Copies go to Unity's own clipboard, so you can copy in VR and paste on the
+  desktop, and the other way round.
 
 Every change is one undo step.
+
+## Tools: snapping, prefab brush, terrain
+
+**Tools** in the radial menu. Settings are kept for next time.
+
+**Snapping** (while you hold something with one hand; two-hand scaling and stick turning work as usual)
+- **Surface snap**: the object rests on whatever that hand points at (its lowest point on the surface, centred
+  where you point). A ring shows the spot. **Align to surface** also stands it upright on slopes and walls.
+- **Grid snap**: positions in steps of the grid size (on a surface: along it).
+- **Rotation snap**: turning your hand turns the object in steps (15° by default).
+
+**Prefab brush**
+- Choose the prefab: **Prefab** in the panel, or, while the brush is on, pull the trigger on a prefab in the
+  Project panel.
+- **Start painting**, then hold the **right trigger** and sweep where you point: it scatters instances on the
+  surface (how many per dab, the brush radius, spacing between dabs, random turn and size, optionally aligned
+  to the surface). Painted objects go into "<Prefab> (Painted)" at the top of the Hierarchy.
+- **Erase** removes instances of that prefab inside the brush.
+- The **right grip** (or Stop painting) turns the brush off. Each stroke is one undo step.
+
+**Terrain** (Unity terrains)
+- **Raise**, **Lower**, **Smooth**, **Flatten** (to the height where the stroke started) and **Paint** (one of
+  the terrain's layers; add Terrain Layers on the desktop first). Radius and strength in the panel.
+- **Start sculpting**, then hold the **right trigger** where you point. Right grip stops. Each stroke is one
+  undo step.
+
+## Console and Undo History
+
+- **Console** (radial menu): Unity's Console messages, compile errors included, newest at the bottom. The
+  Errors / Warnings / Messages buttons show or hide each kind (your desktop Console's own filters don't matter).
+  Trigger on a message shows all of it, with its stack trace. Clear clears the Console.
+- **Undo History** (radial menu): every undo step, oldest at the top. The current one is marked; steps you can
+  redo are dimmed below it. Trigger on any step to undo or redo everything up to it. Undo / Redo buttons too.
 
 ## Desktop screens
 
@@ -145,7 +188,7 @@ for the game:
   usually installed with Steam, allow it).
 - **Windows:** an Input System gamepad, so the project needs Unity's **Input System** package.
 - Otherwise use mouse and keyboard or a real controller.
-- Stop: **hold View + Menu** for a second, or **Stop** under the screen.
+- Stop: **press and hold both sticks** for a second, or **Stop** under the screen.
 
 **VR games** (XR Plug-in Management with an XR plug-in enabled for Standalone) get the headset with their own VR
 controls. If "Initialize XR on Startup" is off, Play starts XR for the game.
@@ -154,12 +197,12 @@ controls. If "Initialize XR on Startup" is off, Play starts XR for the game.
   devices (XR HMD, XR Controller LeftHand/RightHand), which XR Interaction Toolkit and Tracked Pose Drivers use
   as usual. Controls: stick, trigger, grip, right A/B = primary/secondary, left d-pad down/up = primary/secondary,
   View/Menu = menu. Needs the Input System package.
-- Stop: hold View + Menu for a second (Linux), or Ctrl+P on the desktop.
+- Stop: press and hold both sticks for a second (Linux), or Ctrl+P on the desktop.
 
 ## Where things are saved
 
 - **Teleport points:** per user, in `UserSettings/VREditor/` in your project (not in your scenes).
-- **Panel and screen layout, preferences:** Unity's EditorPrefs on your computer.
+- **Panel and screen layout, Tools settings, preferences:** Unity's EditorPrefs on your computer.
 - Nothing is added to your scenes. The VR Editor's own objects are hidden and never saved.
 
 ## Updating and removing
@@ -190,7 +233,8 @@ The VR Editor logs what it does in the Console with a `[VREditor]` prefix.
 
 - Custom inspectors and property drawers (IMGUI) aren't shown in the VR Inspector; their fields are, from the
   serialized data.
-- Adding and removing components is done on the desktop for now.
+- Snapping works while holding with one hand; two-hand scaling isn't snapped.
+- The terrain brush works on one terrain at a time (a stroke over a terrain's edge stops at the edge).
 - Component fields only list prefabs once you search (checking every prefab would be slow in big projects).
 - macOS isn't supported (no SteamVR).
 

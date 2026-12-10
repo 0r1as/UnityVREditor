@@ -70,6 +70,8 @@ namespace MystaCloud.VREditor
             panels.Draw(this, rig, input);
         }
 
+        readonly string[] m_FallbackWhy = new string[2];
+
         void DrawController(VRCameraRig rig, VRInput input, int h)
         {
             var cams = rig.Cameras;
@@ -82,6 +84,12 @@ namespace MystaCloud.VREditor
             }
             else
             {
+                string why = !input.Hands[h].DevicePoseValid ? $"no device pose (device index {input.Hands[h].DeviceIndex})" : m_ControllerModels.WhyNot;
+                if (why != m_FallbackWhy[h])
+                {
+                    m_FallbackWhy[h] = why;
+                    VRLog.Info($"{(h == 0 ? "Left" : "Right")} controller drawn as a box: {why}");
+                }
                 // Fallback until the model has loaded: box behind the tip pose, 3 x 3 x 12 cm.
                 Matrix4x4 m = rig.TrackingToWorld(input.Hands[h].TrackingPose)
                               * Matrix4x4.TRS(new Vector3(0f, 0f, -0.06f), Quaternion.identity, new Vector3(0.03f, 0.03f, 0.12f));
@@ -89,7 +97,7 @@ namespace MystaCloud.VREditor
             }
         }
 
-        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map, VRPanelManager panels, VRPlacer placer, VRScenePicker scenePicker, VRPortals portals)
+        public void Draw(VRCameraRig rig, VRInput input, VRLocomotion locomotion, VRManipulator manipulator, VRPicking picking, VRMap map, VRPanelManager panels, VRPlacer placer, VRScenePicker scenePicker, VRPortals portals, VRSceneBrush brush)
         {
             if (m_ControllerMat == null) return;
             var cams = rig.Cameras;
@@ -107,6 +115,13 @@ namespace MystaCloud.VREditor
                     Line(scenePicker.RayStart, scenePicker.RayEnd, k_RayWidth, ok ? Paint.Valid : scenePicker.Hit ? Paint.Invalid : Paint.Controller, cams);
                     if (ok && scenePicker.TargetObject != null) DrawBox(rig, picking, scenePicker.TargetObject, m_ValidMat);
                 }
+                else if (h == (int)Hand.Right && brush.OwnsRight)
+                {
+                    // A brush: its ray, and its size on the surface (red where it removes, grey where it can't work).
+                    Line(brush.RayStart, brush.Point, k_RayWidth, brush.HasHit ? Paint.Hover : Paint.Controller, cams);
+                    if (brush.HasHit)
+                        Disc(brush.Point + brush.Normal * 0.01f, brush.Normal, brush.Radius * 2f, !brush.CanPaint ? Paint.Controller : brush.Erasing ? Paint.Invalid : Paint.Valid, cams);
+                }
                 else if (placer.UsesHand((Hand)h))
                 {
                     // Placing: a ray to where it rests, and a ring on the surface.
@@ -117,6 +132,8 @@ namespace MystaCloud.VREditor
                 else if (!manipulator.Holding && !panels.UsesHand((Hand)h) && !portals.UsesHand((Hand)h) && !(h == (int)Hand.Right && (locomotion.Aiming || map.UsesRightHand)))
                     DrawPointer(rig, rig.TrackingToWorld(input.Hands[h].TrackingPose), (Hand)h, manipulator, picking);
             }
+            // Surface snap: where the held objects rest.
+            if (manipulator.TryGetSnapHit(out var snap)) Disc(snap.Point + snap.Normal * 0.003f, snap.Normal, 0.12f, Paint.Valid, cams);
             DrawSelection(rig, picking);
             DrawPoints(rig, map);
             map.Draw(this, rig, input);

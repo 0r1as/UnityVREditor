@@ -27,7 +27,6 @@ namespace MystaCloud.VREditor
         double m_NextRefresh;
         bool m_Dirty = true;
         int m_PropertyCount;
-        VisualElement m_Overlay;
 
         public VRInspectorPanel() : base(VRPanelManager.Inspector, new Vector2(0.6f, 0.9f))
         {
@@ -158,6 +157,7 @@ namespace MystaCloud.VREditor
             var delete = MakeButton(others > 0 ? $"Delete {what}" : "Delete", DeleteSelection);
             delete.AddToClassList("vre-danger");
             actions.Add(delete);
+            actions.Add(MakeButton("Add Component", OpenAddComponent));
             header.Add(actions);
             m_Scroll.Add(header);
         }
@@ -221,7 +221,7 @@ namespace MystaCloud.VREditor
 
         void BuildTransform(Transform t)
         {
-            var body = Section("Transform", typeof(Transform), null);
+            var body = Section("Transform", typeof(Transform), null, t);
             if (body == null) return;
 
             void Record(string what)
@@ -268,7 +268,7 @@ namespace MystaCloud.VREditor
 
         void BuildComponent(Component c)
         {
-            var body = Section(ObjectNames.GetInspectorTitle(c), c.GetType(), c);
+            var body = Section(ObjectNames.GetInspectorTitle(c), c.GetType(), c, c);
             if (body == null) return;
 
             var so = new SerializedObject(c);
@@ -278,7 +278,7 @@ namespace MystaCloud.VREditor
         }
 
         /// <summary>Section title bar (fold arrow, enable box, name). Returns the body, or null while folded.</summary>
-        VisualElement Section(string title, Type type, Component c)
+        VisualElement Section(string title, Type type, Component c, Component menuFor = null)
         {
             bool folded = s_Folded.TryGetValue(type, out var f) && f;
             var section = new VisualElement();
@@ -302,9 +302,17 @@ namespace MystaCloud.VREditor
             var label = new Label(title) { pickingMode = PickingMode.Ignore };
             label.AddToClassList("vre-section-title");
             bar.Add(label);
+            Button menu = null;
+            if (menuFor != null)
+            {
+                var target = menuFor;
+                menu = MakeButton("⋯", () => OpenComponentMenu(target, title));
+                menu.AddToClassList("vre-section-menu");
+                bar.Add(menu);
+            }
             bar.RegisterCallback<ClickEvent>(e =>
             {
-                if (enable != null && e.target is VisualElement t && (t == enable || enable.Contains(t))) return;
+                if (e.target is VisualElement t && ((enable != null && (t == enable || enable.Contains(t))) || (menu != null && (t == menu || menu.Contains(t))))) return;
                 s_Folded[type] = !folded;
                 m_Dirty = true;
             });
@@ -683,134 +691,6 @@ namespace MystaCloud.VREditor
             return Track(new VRObjectField(() => P()?.objectReferenceValue, type, () => OpenPicker(label, type, () => P()?.objectReferenceValue, Assign)));
         }
 
-        void OpenPicker(string label, Type type, Func<Object> get, Action<Object> assign)
-        {
-            var all = VRObjectPicker.Gather(type);
-            var shown = new List<VRPickCandidate>();
-            string query = "";
-            Object current = get();
-
-            var box = new VisualElement();
-            box.AddToClassList("vre-objectpicker");
-            string typeLabel = VRObjectPicker.TypeLabel(type);
-            box.Add(new Label(string.Equals(label, typeLabel, StringComparison.OrdinalIgnoreCase) ? label : $"{label}  ({typeLabel})"));
-
-            var bar = new VisualElement();
-            bar.AddToClassList("vre-toolbar");
-            var search = new Button();
-            search.AddToClassList("vre-search");
-            bar.Add(search);
-            if (VRObjectPicker.AllowsSceneObjects(type))
-            {
-                var point = MakeButton("Point in scene", () =>
-                {
-                    CloseOverlay();
-                    CancelText();
-                    RequestScenePick(new VRScenePickRequest
-                    {
-                        Title = label,
-                        Resolve = go => VRObjectPicker.FromSceneObject(go, type),
-                        Commit = assign,
-                    });
-                });
-                bar.Add(point);
-            }
-            box.Add(bar);
-
-            var status = new Label();
-            status.AddToClassList("vre-dim");
-            box.Add(status);
-
-            var list = new ListView
-            {
-                fixedItemHeight = 60,
-                selectionType = SelectionType.None,
-                itemsSource = shown,
-                makeItem = () =>
-                {
-                    var row = new VisualElement();
-                    row.AddToClassList("vre-row");
-                    var icon = new Image { pickingMode = PickingMode.Ignore };
-                    icon.AddToClassList("vre-row-icon");
-                    var name = new Label { pickingMode = PickingMode.Ignore };
-                    name.AddToClassList("vre-row-label");
-                    var where = new Label { pickingMode = PickingMode.Ignore };
-                    where.AddToClassList("vre-row-path");
-                    row.Add(icon);
-                    row.Add(name);
-                    row.Add(where);
-                    row.RegisterCallback<ClickEvent>(_ =>
-                    {
-                        if (!(row.userData is int i) || i >= shown.Count) return;
-                        var c = shown[i];
-                        Object value = c == null ? null : c.Load(type);
-                        if (c != null && value == null) { VRLog.Warn($"{c.Name} can't go in {label}"); return; }
-                        CloseOverlay();
-                        CancelText();
-                        assign(value);
-                    });
-                    return row;
-                },
-                bindItem = (row, i) =>
-                {
-                    var c = shown[i];
-                    row.userData = i;
-                    var icon = row.Q<Image>();
-                    icon.image = c?.Icon;
-                    row.Q<Label>(className: "vre-row-label").text = c == null ? "None" : c.Name;
-                    row.Q<Label>(className: "vre-row-label").EnableInClassList("vre-dim", c == null);
-                    var where = row.Q<Label>(className: "vre-row-path");
-                    where.text = c?.Where ?? "";
-                    bool on = c == null ? current == null : current != null && (c.Object == current || (c.Path != null && AssetDatabase.GetAssetPath(current) == c.Path && c.Object == null && AssetDatabase.IsMainAsset(current)));
-                    row.EnableInClassList("vre-on", on);
-                },
-            };
-            list.AddToClassList("vre-objectpicker-list");
-            box.Add(list);
-
-            var buttons = new VisualElement();
-            buttons.AddToClassList("vre-field-buttons");
-            buttons.Add(MakeButton("Cancel", () => { CloseOverlay(); CancelText(); }));
-            box.Add(buttons);
-
-            void Apply(string q)
-            {
-                query = (q ?? "").Trim();
-                shown.Clear();
-                shown.Add(null); // None
-                shown.AddRange(VRObjectPicker.Filter(all, query, type));
-                search.text = query.Length > 0 ? $"Search: {query}" : "Search…";
-                search.EnableInClassList("vre-dim", query.Length == 0);
-                int n = shown.Count - 1;
-                bool componentPrefabs = typeof(Component).IsAssignableFrom(type) && query.Length == 0;
-                status.text = (n == 1 ? "1 match" : $"{n} matches") + (componentPrefabs ? "  (search to include prefabs)" : "");
-                list.RefreshItems();
-                list.ScrollToItem(0);
-            }
-            search.clicked += () => RequestText("Search " + VRObjectPicker.TypeLabel(type), query, Apply, Apply);
-            Apply("");
-            ShowOverlay(box);
-        }
-
-        void ShowOverlay(VisualElement content)
-        {
-            CloseOverlay();
-            m_Overlay = new VisualElement();
-            m_Overlay.AddToClassList("vre-dialog");
-            var box = new VisualElement();
-            box.AddToClassList("vre-dialog-box");
-            box.Add(content);
-            m_Overlay.Add(box);
-            // Click outside the box closes it.
-            m_Overlay.RegisterCallback<ClickEvent>(e => { if (e.target == m_Overlay) { CloseOverlay(); CancelText(); } });
-            Root.Add(m_Overlay);
-        }
-
-        void CloseOverlay()
-        {
-            m_Overlay?.RemoveFromHierarchy();
-            m_Overlay = null;
-            RefreshValues();
-        }
+        protected override void OnOverlayClosed() => RefreshValues();
     }
 }

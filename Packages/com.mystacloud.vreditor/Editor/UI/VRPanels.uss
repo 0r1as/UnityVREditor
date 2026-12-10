@@ -187,3 +187,31 @@
 .vre-radial-centre { position: absolute; justify-content: center; align-items: center; }
 .vre-radial-title { font-size: 26px; color: rgb(235, 235, 238); -unity-text-align: middle-center; }
 .vre-radial-detail { font-size: 18px; color: rgb(165, 165, 170); -unity-text-align: middle-center; white-space: normal; margin-top: 4px; }
+
+/* Inspector: component menu (⋯), add component. */
+.vre-section-menu { min-width: 56px; height: 48px; margin-right: 8px; font-size: 26px; background-color: rgba(0, 0, 0, 0); }
+.vre-section-menu:hover { background-color: rgb(80, 80, 80); }
+.vre-overlay-heading { -unity-font-style: bold; margin: 0 0 12px 8px; }
+
+/* Tools panel */
+.vre-tools-hint { white-space: normal; font-size: 23px; margin: 4px 8px 8px 8px; }
+.vre-tools-check-label { margin-left: 12px; flex-grow: 1; flex-shrink: 1; }
+.vre-tools-extra { flex-grow: 0; flex-shrink: 0; flex-basis: 250px; width: 250px; }
+.vre-choice { flex-direction: row; }
+.vre-choice-item { flex-grow: 1; margin: 2px 3px 2px 0; padding-left: 8px; padding-right: 8px; font-size: 24px; }
+.vre-button.vre-on { background-color: rgb(44, 93, 135); }
+.vre-tools-mode { height: 72px; min-width: 300px; margin-top: 6px; font-size: 28px; }
+
+/* Console */
+.vre-console-row { height: 56px; }
+.vre-console-row .vre-row-label { font-size: 24px; }
+.vre-console-error .vre-row-label { color: rgb(255, 150, 140); }
+.vre-console-filter { font-size: 22px; padding-left: 10px; padding-right: 10px; color: rgb(150, 150, 150); }
+.vre-console-filter.vre-on { color: rgb(235, 235, 235); }
+.vre-console-detail-scroll { height: 600px; margin-bottom: 8px; }
+.vre-console-detail .unity-label { font-size: 22px; }
+
+/* Undo history */
+.vre-history-status { margin: 10px 20px; font-size: 24px; }
+.vre-history-marker { width: 36px; flex-shrink: 0; color: rgb(140, 190, 255); }
+.vre-history-redo .vre-row-label { color: rgb(130, 130, 130); }

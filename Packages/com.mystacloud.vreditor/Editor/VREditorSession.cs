@@ -40,6 +40,7 @@ namespace MystaCloud.VREditor
         static VRPlacer s_Placer;
         static VRScenePicker s_ScenePicker;
         static VRPortals s_Portals;
+        static VRSceneBrush s_Brush;
         // Play Mode in a flat screen (see VRPlayMode): the Game view in a dark room, controllers as a gamepad.
         static bool s_Play;
         static VRGamepad s_Gamepad;
@@ -89,7 +90,7 @@ namespace MystaCloud.VREditor
                 if (s == PlayModeStateChange.ExitingEditMode) Stop("entering Play Mode");
             };
             // VR keeps running across scene changes (the rig and panels are HideAndDontSave, outside any scene).
-            EditorSceneManager.sceneClosing += (scene, removing) => { s_Manipulator?.Release(); s_Placer?.Cancel(); s_ScenePicker?.Cancel(); }; // finish a grab's undo step first
+            EditorSceneManager.sceneClosing += (scene, removing) => { s_Manipulator?.Release(); s_Placer?.Cancel(); s_ScenePicker?.Cancel(); s_Brush?.EndStroke(); }; // finish a grab's undo step first
             EditorSceneManager.sceneOpened += (scene, mode) => OnScenesChanged();
             EditorSceneManager.newSceneCreated += (scene, setup, mode) => OnScenesChanged();
             EditorSceneManager.activeSceneChangedInEditMode += (from, to) => OnScenesChanged();
@@ -216,10 +217,24 @@ namespace MystaCloud.VREditor
             s_Map = new VRMap(s_Picking);
             s_Panels = new VRPanelManager(s_Picking);
             s_Placer = new VRPlacer(s_Picking);
-            s_Panels.PlaceRequested += (asset, hand) => { s_ScenePicker?.Cancel(); s_Placer?.Begin(asset, hand, s_Rig); };
+            s_Panels.PlaceRequested += (asset, hand) =>
+            {
+                // While the prefab brush is on, a prefab picked in the Project panel becomes the brush's.
+                if (VRToolSettings.Mode == VRToolMode.PrefabBrush)
+                {
+                    VRToolSettings.BrushPrefab = asset;
+                    VRLog.Info($"Brush prefab: {asset.name}");
+                    return;
+                }
+                s_ScenePicker?.Cancel();
+                s_Placer?.Begin(asset, hand, s_Rig);
+            };
             s_ScenePicker = new VRScenePicker(s_Picking);
             s_Panels.ScenePickRequested += (request, hand) => { s_Placer?.Cancel(); s_ScenePicker?.Begin(request, hand); };
             s_Portals = new VRPortals();
+            VRToolSettings.Mode = VRToolMode.None;
+            s_Brush = new VRSceneBrush(s_Picking);
+            s_Brush.Message += text => s_Panels?.ShowMessage("Tools", text);
             s_Panels.PortalRequested += hand =>
             {
                 if (s_Portals.Armed) { s_Portals.Disarm(); return; }
@@ -284,6 +299,10 @@ namespace MystaCloud.VREditor
             catch (Exception e) { VRLog.Error($"Cancelling placement failed: {e.Message}"); }
             s_Placer = null;
             s_ScenePicker = null;
+            try { s_Brush?.Dispose(); }
+            catch (Exception e) { VRLog.Error($"Ending the brush stroke failed: {e.Message}"); }
+            s_Brush = null;
+            VRToolSettings.Mode = VRToolMode.None;
             // Before OpenVR goes: puts back the SteamVR chroma key settings portals changed.
             try { s_Portals?.Dispose(); }
             catch (Exception e) { VRLog.Error($"Closing passthrough portals failed: {e.Message}"); }
@@ -410,13 +429,15 @@ namespace MystaCloud.VREditor
             bool leftOnPanel = s_Panels.UsesHand(Hand.Left) || s_Portals.UsesHand(Hand.Left) || leftPlacing || menu || s_Panels.MenuOpen;
             bool rightOnPanel = s_Panels.UsesHand(Hand.Right) || s_Portals.UsesHand(Hand.Right) || rightPlacing;
             s_Map.Update(dt, s_Input, s_Rig, s_HandFree[1] && !rightOnPanel);   // may teleport
-            s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.UsesStick(s_Input, Hand.Left) || leftOnPanel,
-                s_Manipulator.UsesStick(s_Input, Hand.Right) || s_Map.UsesRightHand || rightOnPanel);
+            // A brush (Tools panel) has the right trigger and grip, not the stick (you can still teleport and turn).
+            bool rightBrush = s_Brush.Update(dt, s_Input, s_Rig, s_HandFree[1] && !rightOnPanel && !s_Map.UsesRightHand);
+            s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.StickBusy(s_Input, Hand.Left) || leftOnPanel,
+                s_Manipulator.StickBusy(s_Input, Hand.Right) || s_Map.UsesRightHand || rightOnPanel);
             s_HandBusy[0] = leftOnPanel;
-            s_HandBusy[1] = s_Locomotion.Aiming || s_Map.UsesRightHand || rightOnPanel;   // moves the rig
+            s_HandBusy[1] = s_Locomotion.Aiming || s_Map.UsesRightHand || rightOnPanel || rightBrush;   // moves the rig
             s_Manipulator.Update(dt, s_Input, s_Rig, s_HandBusy);   // after, so held objects move with the user
             s_Rig.UpdateCameras(s_System);
-            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map, s_Panels, s_Placer, s_ScenePicker, s_Portals);
+            s_Visuals.Draw(s_Rig, s_Input, s_Locomotion, s_Manipulator, s_Picking, s_Map, s_Panels, s_Placer, s_ScenePicker, s_Portals, s_Brush);
             RenderAndSubmit(tickStart);
         }
 
@@ -449,11 +470,11 @@ namespace MystaCloud.VREditor
             RenderAndSubmit(tickStart);
         }
 
-        // Hold View + Menu (Back + Start) to stop playing.
+        // Hold both sticks pressed in to stop playing (every controller has stick clicks; View/Menu are Steam Frame only).
         static void UpdateStopHold(in VREditorNative.PadState pad, float dt)
         {
             var b = (VRGamepad.Button)pad.buttons;
-            bool chord = (b & VRGamepad.Button.Back) != 0 && (b & VRGamepad.Button.Start) != 0;
+            bool chord = (b & VRGamepad.Button.LS) != 0 && (b & VRGamepad.Button.RS) != 0;
             s_StopHold = chord ? s_StopHold + dt : 0f;
             if (s_StopHold >= k_StopHoldSeconds)
             {

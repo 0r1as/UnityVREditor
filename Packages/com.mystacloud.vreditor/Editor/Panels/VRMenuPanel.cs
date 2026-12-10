@@ -12,7 +12,7 @@ namespace MystaCloud.VREditor
     /// </summary>
     sealed class VRMenuPanel : VRPanel
     {
-        public const float Diameter = 0.3f;
+        public const float Diameter = 0.36f;
 
         // Fractions of the panel's half size.
         const float k_Outer = 0.98f, k_Inner = 0.42f, k_Centre = 0.37f, k_Accent = 0.06f;
@@ -55,16 +55,18 @@ namespace MystaCloud.VREditor
             Root.Add(m_Ring);
 
             float labelRadius = half * (k_Outer + k_Inner) * 0.5f;
-            float labelWidth = half * 0.62f;
+            // As wide as a slice allows (more items: narrower), as tall as the ring.
+            float labelWidth = Mathf.Min(half * 0.62f, 2f * Mathf.PI * labelRadius / items.Length * 0.9f);
+            float labelHeight = half * 0.62f;
             for (int i = 0; i < items.Length; i++)
             {
                 var cell = new VisualElement { pickingMode = PickingMode.Ignore };
                 cell.AddToClassList("vre-radial-cell");
                 Vector2 dir = Direction(i);
                 cell.style.left = half + dir.x * labelRadius - labelWidth * 0.5f;
-                cell.style.top = half - dir.y * labelRadius - labelWidth * 0.5f;
+                cell.style.top = half - dir.y * labelRadius - labelHeight * 0.5f;
                 cell.style.width = labelWidth;
-                cell.style.height = labelWidth;
+                cell.style.height = labelHeight;
                 var icon = LoadIcon(items[i].Icon);
                 if (icon != null)
                 {

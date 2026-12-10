@@ -111,12 +111,17 @@ namespace MystaCloud.VREditor
         }
 
         /// <summary>Parts to draw for a hand, or false if its model isn't (fully) loaded.</summary>
+        /// <summary>Why the last GetParts returned false (for the log).</summary>
+        public string WhyNot { get; private set; }
+
         public bool GetParts(int hand, VRInput input, List<DrawPart> parts)
         {
             parts.Clear();
-            if (m_Shader == null) return false;
+            if (m_Shader == null) { WhyNot = "no shader"; return false; }
             var c = m_Hands[hand];
-            if (c.Parts.Count == 0 || !ReadyToDraw(c)) return false;
+            if (c.Parts.Count == 0) { WhyNot = $"no parts (model '{c.ModelName}')"; return false; }
+            if (!ReadyToDraw(c)) { WhyNot = $"model '{c.ModelName}' still loading or failed"; return false; }
+            int hidden = 0, noState = 0;
 
             var renderModels = OpenVR.RenderModels;
             var mode = new RenderModel_ControllerMode_State_t();
@@ -129,12 +134,14 @@ namespace MystaCloud.VREditor
                     var state = new RenderModel_ComponentState_t();
                     if (renderModels.GetComponentStateForDevicePath(c.ModelName, part.Component, input.Hands[hand].Source, ref mode, ref state))
                     {
-                        if ((state.uProperties & (uint)EVRComponentProperty.IsVisible) == 0) continue;
+                        if ((state.uProperties & (uint)EVRComponentProperty.IsVisible) == 0) { hidden++; continue; }
                         local = VRCameraRig.ToUnity(state.mTrackingToComponentRenderModel);
                     }
+                    else noState++;
                 }
                 parts.Add(new DrawPart { Mesh = part.Model.Mesh, Material = MaterialFor(part.Model), Local = local });
             }
+            WhyNot = parts.Count > 0 ? null : $"model '{c.ModelName}': {c.Parts.Count} part(s), {hidden} reported invisible, {noState} without component state";
             return parts.Count > 0;
         }
 

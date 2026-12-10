@@ -1,8 +1,9 @@
 # VR Scene Editor
 
 Edit your Unity scenes in VR with SteamVR, in Edit Mode: fly around your scene at real scale, select, grab, move,
-rotate and scale objects with your hands, browse the project, edit components and materials, place prefabs, put
-your desktop on screens in VR, and press Play to test your game in the headset. Every change is undoable.
+rotate and scale objects with your hands (surface, grid and rotation snapping), browse the project, add and edit
+components and materials, place and paint prefabs, sculpt and paint terrain, read the Console and undo history,
+put your desktop on screens in VR, and press Play to test your game in the headset. Every change is undoable.
 
 - Unity 2021.3, 2022.3 and Unity 6 (6.0 to 6.6), Windows and Linux, Built-in and URP
 - Any graphics API your project already uses (Direct3D 11/12, Vulkan, OpenGL)
@@ -12,8 +13,8 @@ your desktop on screens in VR, and press Play to test your game in the headset. 
 1. Import the package. **Vulkan projects:** restart Unity once afterwards.
 2. Start SteamVR with your headset connected.
 3. **VR Editor > Start** in Unity's menu bar.
-4. Hold the **left grip** for the radial menu (Project, Hierarchy, Inspector, Desktop Screen, Passthrough Portal,
-   Save Scenes, Play).
+4. Hold the **left grip** for the radial menu (Project, Hierarchy, Inspector, Tools, Console, Undo History,
+   Desktop Screen, Passthrough Portal, Save Scenes, Play).
 
 Everything else, controls included, is in [Documentation/VR Scene Editor Manual.md](Documentation/VR%20Scene%20Editor%20Manual.md).
 

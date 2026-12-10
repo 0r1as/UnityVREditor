@@ -70,7 +70,7 @@ namespace MystaCloud.VREditor
             string title = Source.Ended ? Source.Message ?? "Ended"
                 : Source.Waiting && !IsGame ? "Choose what to share on your desktop…"
                 : Source.Title;
-            if (IsGame) title = EditorApplication.isPaused ? "Game (paused)" : "Game   ·   hold View + Menu to stop";
+            if (IsGame) title = EditorApplication.isPaused ? "Game (paused)" : "Game   ·   hold both sticks in to stop";
             if (m_Title.text != title) m_Title.text = title;
             if (m_Pause != null) m_Pause.text = EditorApplication.isPaused ? "Resume" : "Pause";
         }

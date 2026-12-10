@@ -77,14 +77,18 @@ namespace MystaCloud.VREditor
         }
 
         /// <summary>Nearest selectable object along the ray, skipping anything under <paramref name="ignore"/>.</summary>
-        public bool Raycast(Ray ray, float maxDistance, out PickHit best, Transform ignore = null)
+        public bool Raycast(Ray ray, float maxDistance, out PickHit best, Transform ignore = null) =>
+            Raycast(ray, maxDistance, out best, ignore == null ? (Func<Transform, bool>)null : t => t.IsChildOf(ignore));
+
+        /// <summary>Nearest selectable object along the ray, skipping objects <paramref name="ignore"/> says yes to.</summary>
+        public bool Raycast(Ray ray, float maxDistance, out PickHit best, Func<Transform, bool> ignore)
         {
             best = new PickHit { Distance = maxDistance };
             RefreshRenderers();
 
             m_Candidates.Clear();
             foreach (var r in m_Renderers)
-                if (IsActive(r) && r.bounds.IntersectRay(ray, out float d) && d < maxDistance && (ignore == null || !r.transform.IsChildOf(ignore)))
+                if (IsActive(r) && r.bounds.IntersectRay(ray, out float d) && d < maxDistance && (ignore == null || !ignore(r.transform)))
                     m_Candidates.Add((d, r));
             m_Candidates.Sort((a, b) => a.distance.CompareTo(b.distance));
 
@@ -206,7 +210,7 @@ namespace MystaCloud.VREditor
         }
 
         // Only terrain, so invisible colliders don't block selection; everything if mesh tests are unavailable.
-        void TestPhysics(Ray ray, ref PickHit best, Transform ignore)
+        void TestPhysics(Ray ray, ref PickHit best, Func<Transform, bool> ignore)
         {
             int n = Physics.RaycastNonAlloc(ray, m_PhysicsHits, best.Distance, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
@@ -215,7 +219,7 @@ namespace MystaCloud.VREditor
                 // By name: the Terrain module may be disabled in the user's project.
                 if (s_IntersectRayMesh != null && h.collider.GetType().Name != "TerrainCollider") continue;
                 if (h.distance >= best.Distance || !IsSelectable(h.collider.gameObject)) continue;
-                if (ignore != null && h.collider.transform.IsChildOf(ignore)) continue;
+                if (ignore != null && ignore(h.collider.transform)) continue;
                 best = new PickHit { Object = h.collider.gameObject, Point = h.point, Normal = h.normal, Distance = h.distance };
             }
         }

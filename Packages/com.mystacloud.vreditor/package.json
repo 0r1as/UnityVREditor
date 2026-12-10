@@ -1,7 +1,7 @@
 {
   "name": "com.mystacloud.vreditor",
   "displayName": "VR Scene Editor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "unity": "2021.3",
   "description": "Edit Unity scenes in VR with SteamVR, in Edit Mode. Windows and Linux; any graphics API; Built-in and URP.",
   "author": {

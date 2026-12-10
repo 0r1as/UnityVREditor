@@ -25,7 +25,8 @@ namespace MystaCloud.VREditor
         const float k_KeyboardTilt = 35f, k_KeyboardGap = 0.03f;
 
         [Serializable] class LayoutEntry { public string id; public Vector3 position; public Quaternion rotation; }
-        [Serializable] class Layout { public List<LayoutEntry> panels = new List<LayoutEntry>(); }
+        // panels: open now (reopened at the next start); placed: where each panel was last, open or not (reopened there).
+        [Serializable] class Layout { public List<LayoutEntry> panels = new List<LayoutEntry>(); public List<LayoutEntry> placed = new List<LayoutEntry>(); }
 
         // Screens shared before: reopened at the next start (if still open then), and offered under Recent.
         // Linux sources are the portal's restore tokens, which work once each: the newest one is kept.
@@ -70,7 +71,7 @@ namespace MystaCloud.VREditor
         public bool MenuOpen => m_Menu != null;
         const float k_MenuStickReach = 0.5f;   // tilt this far to point at an item
         const float k_MenuStickRelease = 0.3f; // back under this: the stick was let go, choose the item
-        const float k_MenuScale = 0.55f;     // drawn at this fraction of its laid-out size (0.3 m): about 16 cm
+        const float k_MenuScale = 0.55f;     // drawn at this fraction of its laid-out size (0.36 m): about 20 cm
         static readonly Vector3 k_MenuOffset = new Vector3(0f, 0.09f, 0.02f); // above the left controller, its space
 
         /// <summary>Set by the session: the portal tool is waiting for a drawing (lights up its menu button).</summary>
@@ -118,7 +119,7 @@ namespace MystaCloud.VREditor
         public void Toggle(string id)
         {
             if (IsOpen(id)) Close(m_Open[id]);
-            else Open(id, null);
+            else Open(id, LoadLayout()?.placed?.Find(e => e.id == id));
         }
 
         // --- Opening and closing
@@ -128,11 +129,14 @@ namespace MystaCloud.VREditor
             Project => new VRProjectPanel(),
             Hierarchy => new VRHierarchyPanel(m_Picking),
             Inspector => new VRInspectorPanel(),
+            VRToolsPanel.Id => new VRToolsPanel(),
+            VRConsolePanel.Id => new VRConsolePanel(),
+            VRHistoryPanel.Id => new VRHistoryPanel(),
             VRScreenPickerPanel.Id => CreateScreenPicker(),
             _ => null,
         };
 
-        static bool Saved(string id) => id == Project || id == Hierarchy || id == Inspector;
+        static bool Saved(string id) => id == Project || id == Hierarchy || id == Inspector || id == VRToolsPanel.Id || id == VRConsolePanel.Id || id == VRHistoryPanel.Id;
 
         void Open(string id, LayoutEntry saved)
         {
@@ -364,10 +368,20 @@ namespace MystaCloud.VREditor
             panel.Dispose();
         }
 
-        /// <summary>In front of your head at eye height, facing you: project left, inspector ahead, hierarchy right.</summary>
+        /// <summary>
+        /// In front of your head at eye height, facing you: project left, inspector ahead, hierarchy right;
+        /// tools further left, console further right, undo history ahead and lower.
+        /// </summary>
         Matrix4x4 DefaultPose(string id)
         {
-            float side = id == Project ? -k_OpenSideAngle : id == Hierarchy ? k_OpenSideAngle : 0f;
+            float side = id == Project ? -k_OpenSideAngle : id == Hierarchy ? k_OpenSideAngle
+                : id == VRToolsPanel.Id ? -2f * k_OpenSideAngle : id == VRConsolePanel.Id ? 2f * k_OpenSideAngle : 0f;
+            if (id == VRHistoryPanel.Id)
+            {
+                var ahead = Quaternion.Euler(0f, m_Rig.HeadYaw, 0f);
+                var low = Matrix4x4.TRS(m_Rig.HeadWorldPosition + ahead * Vector3.forward * 0.6f + Vector3.down * 0.35f, ahead * Quaternion.Euler(25f, 0f, 0f), Vector3.one);
+                return m_Rig.Root.worldToLocalMatrix * low;
+            }
             var yaw = Quaternion.Euler(0f, m_Rig.HeadYaw + side, 0f);
             // Messages and the screen list: a little closer and lower, in front of whatever is open.
             bool front = id == VRMessagePanel.Id || id == VRScreenPickerPanel.Id;
@@ -378,11 +392,16 @@ namespace MystaCloud.VREditor
 
         void SaveLayout()
         {
-            var layout = new Layout();
             if (PlayMode) return;
+            var layout = new Layout { placed = LoadLayout()?.placed ?? new List<LayoutEntry>() };
             foreach (var p in m_Open.Values)
                 if (Saved(p.Id))
-                    layout.panels.Add(new LayoutEntry { id = p.Id, position = p.PoseInRig.GetColumn(3), rotation = p.PoseInRig.rotation });
+                {
+                    var entry = new LayoutEntry { id = p.Id, position = p.PoseInRig.GetColumn(3), rotation = p.PoseInRig.rotation };
+                    layout.panels.Add(entry);
+                    layout.placed.RemoveAll(e => e.id == p.Id);
+                    layout.placed.Add(entry);
+                }
             if (m_ScreenKeys.Count > 0) SaveScreens();
             EditorPrefs.SetString(k_LayoutPref, JsonUtility.ToJson(layout));
         }
@@ -392,16 +411,19 @@ namespace MystaCloud.VREditor
             m_Restored = true;
             if (PlayMode) return;
             RestoreScreens();
+            var layout = LoadLayout();
+            if (layout != null) foreach (var e in layout.panels) Open(e.id, e);
+        }
+
+        static Layout LoadLayout()
+        {
             var json = EditorPrefs.GetString(k_LayoutPref, "");
-            if (string.IsNullOrEmpty(json)) return;
-            try
-            {
-                var layout = JsonUtility.FromJson<Layout>(json);
-                foreach (var e in layout.panels) Open(e.id, e);
-            }
+            if (string.IsNullOrEmpty(json)) return null;
+            try { return JsonUtility.FromJson<Layout>(json); }
             catch (Exception e)
             {
-                VRLog.Warn($"Could not restore the panel layout: {e.Message}");
+                VRLog.Warn($"Could not read the panel layout: {e.Message}");
+                return null;
             }
         }
 
@@ -443,6 +465,9 @@ namespace MystaCloud.VREditor
                 new VRMenuPanel.Item("Project", "d_Project", () => Toggle(Project), () => IsOpen(Project)),
                 new VRMenuPanel.Item("Hierarchy", "d_UnityEditor.SceneHierarchyWindow", () => Toggle(Hierarchy), () => IsOpen(Hierarchy)),
                 new VRMenuPanel.Item("Inspector", "d_UnityEditor.InspectorWindow", () => Toggle(Inspector), () => IsOpen(Inspector)),
+                new VRMenuPanel.Item("Tools", "d_CustomTool", () => Toggle(VRToolsPanel.Id), () => IsOpen(VRToolsPanel.Id) || VRToolSettings.Mode != VRToolMode.None),
+                new VRMenuPanel.Item("Console", "d_UnityEditor.ConsoleWindow", () => Toggle(VRConsolePanel.Id), () => IsOpen(VRConsolePanel.Id)),
+                new VRMenuPanel.Item("Undo History", "d_UnityEditor.AnimationWindow", () => Toggle(VRHistoryPanel.Id), () => IsOpen(VRHistoryPanel.Id)),
                 new VRMenuPanel.Item("Desktop Screen", "d_BuildSettings.Standalone", () => Toggle(VRScreenPickerPanel.Id), () => IsOpen(VRScreenPickerPanel.Id)),
                 new VRMenuPanel.Item("Passthrough Portal", "d_scenevis_visible", () => PortalRequested?.Invoke((int)Hand.Right), () => PortalArmed),
                 new VRMenuPanel.Item("Save Scenes", "d_SaveAs", SaveScenes),

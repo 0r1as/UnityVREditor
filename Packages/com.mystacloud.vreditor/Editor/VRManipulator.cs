@@ -16,6 +16,10 @@ namespace MystaCloud.VREditor
         const float k_MaxDistance = 1000f;
         const float k_MinScale = 0.01f, k_MaxScale = 100f;
         const float k_MinHandDistance = 0.03f;
+        const float k_ReachGain = 2.5f;        // far objects: distance ~ (arm reach ratio)^2.5, so arm 60 -> 30 cm brings 10 m to under 2 m
+        const float k_GainStart = 0.5f, k_GainFull = 2f; // hand-to-object distance where the gain starts / is full
+        const float k_PushPullRate = 1.6f;     // full stick: distance x e^1.6 (about 5x) per second
+        const float k_MinPullDistance = 0.05f; // pulled in no closer than this to the hand
         const float k_RotateStep = 15f;        // snap grid, counted from the rotation when the trigger went down
         const float k_FineSpeed = 45f;         // degrees/s at full stick, stick clicked in
         const float k_FineDeadzone = 0.1f;
@@ -51,7 +55,22 @@ namespace MystaCloud.VREditor
         bool m_Rotating;             // trigger held while holding with one hand
         float m_StepTimer = -1f;     // < 0: stick centred, next push steps at once
         float m_YawFromStart, m_PitchFromStart; // degrees turned since rotating started
+        float m_LastReach = -1f;     // one hand: last head-to-hand distance, for the reach gain
         Vector3 m_PivotWorld;        // grabbed point while rotating (moves with the object)
+
+        // Snapping (Tools panel), one hand: the poses when this hand took over, in world space.
+        TargetPose[] m_StartWorld;
+        Vector3 m_StartPivotWorld;
+        Quaternion m_StartHandRot;
+        bool m_SnapHitValid;
+        PickHit m_SnapHit;
+
+        /// <summary>Surface snap is putting the held objects on this surface (for drawing).</summary>
+        public bool TryGetSnapHit(out PickHit hit)
+        {
+            hit = m_SnapHit;
+            return Holding && m_SnapHitValid;
+        }
 
         // Fine move: right trigger held (not holding anything); right stick moves horizontally, left stick up/down.
         bool m_NudgeArmed;           // right trigger is held and something is selected
@@ -85,6 +104,13 @@ namespace MystaCloud.VREditor
             int h = (int)hand;
             if (m_NudgeArmed) return true;
             return Holding && m_Gripping[h] && !m_Gripping[1 - h] && input.Hands[h].Select.Held;
+        }
+
+        /// <summary>Holding with this hand only: its stick pushes/pulls (or, with the trigger, turns) what it holds.</summary>
+        public bool StickBusy(VRInput input, Hand hand)
+        {
+            int h = (int)hand;
+            return UsesStick(input, hand) || (Holding && m_Gripping[h] && !m_Gripping[1 - h]);
         }
 
         public bool IsHeld(Transform t)
@@ -501,8 +527,12 @@ namespace MystaCloud.VREditor
 
         void StartOneHand(int hand, Vector3 pivotWorld)
         {
+            m_LastReach = -1f;
             var inverse = Quaternion.Inverse(m_HandRot[hand]);
             m_Pivot = inverse * (pivotWorld - m_HandPos[hand]);
+            m_StartPivotWorld = pivotWorld;
+            m_StartHandRot = m_HandRot[hand];
+            m_StartWorld = m_Targets.Select(t => t == null ? default : new TargetPose { Position = t.position, Rotation = t.rotation, Scale = t.localScale }).ToArray();
             m_Start = m_Targets.Select(t => t == null ? default : new TargetPose
             {
                 Position = inverse * (t.position - m_HandPos[hand]),
@@ -538,6 +568,7 @@ namespace MystaCloud.VREditor
             }
 
             Undo.RecordObjects(m_Targets, m_UndoName);
+            m_SnapHitValid = false; // set again below if surface snap places them this frame
 
             if (m_Rotating)
             {
@@ -563,13 +594,142 @@ namespace MystaCloud.VREditor
             else
             {
                 int hand = m_Gripping[0] ? 0 : 1;
-                for (int i = 0; i < m_Targets.Length; i++)
-                    m_Targets[i].SetPositionAndRotation(m_HandPos[hand] + m_HandRot[hand] * m_Start[i].Position, m_HandRot[hand] * m_Start[i].Rotation);
+                PushPull(dt, hand == 0 ? input.Fly : input.TeleportTurn);
+                ReachGain(hand, rig.HeadWorldPosition);
+                if (!MoveSnapped(hand))
+                    for (int i = 0; i < m_Targets.Length; i++)
+                        m_Targets[i].SetPositionAndRotation(m_HandPos[hand] + m_HandRot[hand] * m_Start[i].Position, m_HandRot[hand] * m_Start[i].Rotation);
             }
 
             foreach (var t in m_Targets)
                 if (PrefabUtility.IsPartOfPrefabInstance(t))
                     PrefabUtility.RecordPrefabInstancePropertyModifications(t);
+        }
+
+        /// <summary>
+        /// One hand: that hand's stick forward pushes what it holds away along the line from the hand to the grabbed
+        /// point, back pulls it in. Proportional to the distance, so it feels the same near and far.
+        /// </summary>
+        void PushPull(float dt, Vector2 stick)
+        {
+            Vector2 c = Curve(stick);
+            if (c.y == 0f || Mathf.Abs(stick.y) < Mathf.Abs(stick.x)) return;
+            float dist = m_Pivot.magnitude;
+            if (dist < 1e-4f) return;
+            float next = Mathf.Clamp(dist * Mathf.Exp(c.y * k_PushPullRate * dt), k_MinPullDistance, k_MaxDistance);
+            Vector3 shift = m_Pivot * (next / dist - 1f); // hand-local
+            m_Pivot += shift;
+            for (int i = 0; i < m_Start.Length; i++) m_Start[i].Position += shift;
+        }
+
+        /// <summary>
+        /// Pulling the controller in towards you (or out) brings a far object proportionally closer (or farther):
+        /// the distance from the hand to the grabbed point scales with the change in arm reach, to the power
+        /// <see cref="k_ReachGain"/>. Objects within <see cref="k_GainStart"/> of the hand move 1:1 as before; the
+        /// gain fades in up to <see cref="k_GainFull"/>.
+        /// </summary>
+        void ReachGain(int hand, Vector3 head)
+        {
+            float reach = Vector3.Distance(head, m_HandPos[hand]);
+            float last = m_LastReach;
+            m_LastReach = reach;
+            if (last <= 0.05f || reach <= 0.05f) return;
+            float dist = m_Pivot.magnitude;
+            float power = k_ReachGain * Mathf.Clamp01((dist - k_GainStart) / (k_GainFull - k_GainStart));
+            if (power <= 0f) return;
+            float next = Mathf.Clamp(dist * Mathf.Pow(reach / last, power), k_GainStart, k_MaxDistance);
+            if (next >= dist && dist <= k_GainStart) return;
+            Vector3 shift = m_Pivot * (next / dist - 1f); // hand-local
+            m_Pivot += shift;
+            for (int i = 0; i < m_Start.Length; i++) m_Start[i].Position += shift;
+        }
+
+        // --- Snapping (Tools panel): one hand only; scaling with two hands and turning with the stick are as usual.
+
+        /// <summary>
+        /// Moves the held objects with <paramref name="hand"/>, snapped as the Tools panel says. Rotation snap:
+        /// the turn since the grab, in steps per axis. Surface snap: they rest on what the hand points at (their
+        /// bounds touching it), optionally turned upright on it. Grid snap: positions on the grid (on a surface,
+        /// along it). Returns false if nothing is snapped (move them as usual).
+        /// </summary>
+        bool MoveSnapped(int hand)
+        {
+            m_SnapHitValid = false;
+            bool surface = VRToolSettings.SurfaceSnap, grid = VRToolSettings.GridSnap, rotation = VRToolSettings.RotationSnap;
+            if (!surface && !grid && !rotation) return false;
+            if (m_StartWorld == null || m_StartWorld.Length != m_Targets.Length) return false;
+
+            // The turn since the grab (about the grabbed point), snapped per axis.
+            Quaternion turn = m_HandRot[hand] * Quaternion.Inverse(m_StartHandRot);
+            if (surface)
+            {
+                // Sliding along surfaces: only the hand's turn about the vertical counts. Tilting the controller up to
+                // point farther away would otherwise tip the object over as it goes.
+                Vector3 from = Vector3.ProjectOnPlane(m_StartHandRot * Vector3.forward, Vector3.up);
+                Vector3 to = Vector3.ProjectOnPlane(m_HandRot[hand] * Vector3.forward, Vector3.up);
+                float yaw = from.sqrMagnitude > 1e-6f && to.sqrMagnitude > 1e-6f ? Vector3.SignedAngle(from, to, Vector3.up) : 0f;
+                if (rotation) yaw = Mathf.Round(yaw / VRToolSettings.RotationStep) * VRToolSettings.RotationStep;
+                turn = Quaternion.AngleAxis(yaw, Vector3.up);
+            }
+            else if (rotation) turn = SnapEuler(turn, VRToolSettings.RotationStep);
+            Vector3 pivot = m_HandPos[hand] + m_HandRot[hand] * m_Pivot;
+            for (int i = 0; i < m_Targets.Length; i++)
+                m_Targets[i].SetPositionAndRotation(pivot + turn * (m_StartWorld[i].Position - m_StartPivotWorld), turn * m_StartWorld[i].Rotation);
+
+            if (surface && m_Picking.Raycast(HandRay(hand), k_MaxDistance, out var hit, t => IsHeld(t)))
+            {
+                m_SnapHit = hit;
+                m_SnapHitValid = true;
+                Vector3 n = hit.Normal.sqrMagnitude > 1e-6f ? hit.Normal.normalized : Vector3.up;
+                if (VRToolSettings.AlignToSurface)
+                {
+                    // Upright on the surface: the first object's up turns onto the normal.
+                    var align = Quaternion.FromToRotation(m_Targets[0].up, n);
+                    Vector3 c = TargetsCenter();
+                    foreach (var t in m_Targets) t.SetPositionAndRotation(c + align * (t.position - c), align * t.rotation);
+                }
+                Vector3 point = hit.Point;
+                if (grid) point = SnapAlong(point, n, VRToolSettings.GridSize);
+                // Bounds centre over the point, lowest corner (along the normal) on the surface.
+                Vector3 centre = TargetsCenter();
+                float lowest = float.MaxValue;
+                foreach (var t in m_Targets)
+                {
+                    if (!m_Picking.TryGetLocalBounds(t.gameObject, out var b)) { lowest = Mathf.Min(lowest, Vector3.Dot(t.position, n)); continue; }
+                    var m = t.localToWorldMatrix;
+                    for (int c = 0; c < 8; c++) lowest = Mathf.Min(lowest, Vector3.Dot(m.MultiplyPoint3x4(VRPicking.Corner(b, c)), n));
+                }
+                Vector3 lateral = (point - centre) - n * Vector3.Dot(point - centre, n);
+                Vector3 delta = lateral + n * (Vector3.Dot(point, n) - lowest);
+                foreach (var t in m_Targets) t.position += delta;
+                return true;
+            }
+
+            if (grid)
+            {
+                // The first object's pivot on the grid; the others keep their offsets.
+                float size = VRToolSettings.GridSize;
+                Vector3 p = m_Targets[0].position;
+                Vector3 delta = new Vector3(Mathf.Round(p.x / size) * size, Mathf.Round(p.y / size) * size, Mathf.Round(p.z / size) * size) - p;
+                foreach (var t in m_Targets) t.position += delta;
+            }
+            return true;
+        }
+
+        static Quaternion SnapEuler(Quaternion q, float step)
+        {
+            Vector3 e = q.eulerAngles;
+            return Quaternion.Euler(Mathf.Round(e.x / step) * step, Mathf.Round(e.y / step) * step, Mathf.Round(e.z / step) * step);
+        }
+
+        /// <summary>Grid snap along a surface: the axis closest to the normal is left alone.</summary>
+        static Vector3 SnapAlong(Vector3 p, Vector3 normal, float size)
+        {
+            Vector3 a = new Vector3(Mathf.Abs(normal.x), Mathf.Abs(normal.y), Mathf.Abs(normal.z));
+            int keep = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
+            for (int i = 0; i < 3; i++)
+                if (i != keep) p[i] = Mathf.Round(p[i] / size) * size;
+            return p;
         }
 
         void RotateInPlace(float dt, Vector2 stick, bool fine, Vector3 head)
@@ -645,6 +805,7 @@ namespace MystaCloud.VREditor
         {
             if (!Holding) return;
             m_Targets = null;
+            m_SnapHitValid = false;
             m_Rotating = false;
             Undo.FlushUndoRecordObjects();
             Undo.CollapseUndoOperations(m_UndoGroup);

@@ -14,6 +14,14 @@
         {
           "output": "/actions/vreditor/in/pose",
           "path": "/user/hand/right/pose/tip"
+        },
+        {
+          "output": "/actions/vreditor/in/device_pose",
+          "path": "/user/hand/left/pose/raw"
+        },
+        {
+          "output": "/actions/vreditor/in/device_pose",
+          "path": "/user/hand/right/pose/raw"
         }
       ],
       "haptics": [

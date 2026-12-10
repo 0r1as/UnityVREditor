@@ -15,6 +15,10 @@
       "type": "pose"
     },
     {
+      "name": "/actions/vreditor/in/device_pose",
+      "type": "pose"
+    },
+    {
       "name": "/actions/vreditor/in/fly",
       "type": "vector2"
     },
@@ -166,6 +170,7 @@
       "language_tag": "en_US",
       "/actions/vreditor": "VR Editor",
       "/actions/vreditor/in/pose": "Hand Pose",
+      "/actions/vreditor/in/device_pose": "Controller model pose",
       "/actions/vreditor/in/fly": "Fly (left stick)",
       "/actions/vreditor/in/teleport_turn": "Teleport / Snap Turn (right stick)",
       "/actions/vreditor/out/haptic": "Haptic Pulse",
