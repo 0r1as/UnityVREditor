@@ -35,10 +35,21 @@ namespace MystaCloud.VREditor
         public bool CanSave => m_FilePath != null;
 
         /// <summary>Loads the active scene's points if the active scene changed.</summary>
+        DateTime m_FileTime;
+        double m_NextFileCheck;
+
+        /// <summary>The points file was changed outside the VR Editor (checked once a second): read it again.</summary>
+        bool FileChanged()
+        {
+            if (m_FilePath == null || EditorApplication.timeSinceStartup < m_NextFileCheck) return false;
+            m_NextFileCheck = EditorApplication.timeSinceStartup + 1.0;
+            return File.Exists(m_FilePath) && File.GetLastWriteTimeUtc(m_FilePath) != m_FileTime;
+        }
+
         public void Refresh()
         {
             string scenePath = SceneManager.GetActiveScene().path;
-            if (scenePath == m_ScenePath) return;
+            if (scenePath == m_ScenePath && !FileChanged()) return;
             m_ScenePath = scenePath;
             m_Data = new FileData();
             m_FilePath = null;
@@ -50,6 +61,7 @@ namespace MystaCloud.VREditor
             if (!File.Exists(m_FilePath)) return;
             try
             {
+                m_FileTime = File.GetLastWriteTimeUtc(m_FilePath);
                 m_Data = JsonUtility.FromJson<FileData>(File.ReadAllText(m_FilePath)) ?? new FileData();
                 m_Data.points ??= new List<Point>();
                 VRLog.Info($"Loaded {m_Data.points.Count} teleport point(s) for {scenePath}");
@@ -83,6 +95,7 @@ namespace MystaCloud.VREditor
                 File.WriteAllText(tmp, JsonUtility.ToJson(m_Data, true));
                 if (File.Exists(m_FilePath)) File.Delete(m_FilePath);
                 File.Move(tmp, m_FilePath);
+                m_FileTime = File.GetLastWriteTimeUtc(m_FilePath); // our own write: no need to read it back
             }
             catch (Exception e)
             {

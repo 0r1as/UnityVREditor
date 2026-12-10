@@ -1,50 +1,39 @@
 # VR Scene Editor for Unity
 
-Edit Unity scenes in VR with SteamVR, without entering Play Mode.
+Edit your Unity scenes in VR with SteamVR, without entering Play Mode: fly around your scene at real scale,
+select, grab, move, rotate and scale objects with your hands, browse the project, edit components and materials,
+place and paint prefabs, sculpt terrain, put your desktop on screens in VR, and press Play to test your game in the
+headset. Every change goes through Unity's Undo.
 
-**Linux only for now.** Windows isn't supported yet. This is an early work in
-progress: you can move around the scene and select, move, rotate and scale objects.
+Early preview: please report problems.
 
 ## Requirements
-- Linux, SteamVR and a SteamVR headset
-- Unity 6.6, running on Vulkan
+- SteamVR and a SteamVR headset (Steam Frame, Valve Index, Meta Quest through Steam Link, HTC Vive, ...)
+- Unity 2021.3, 2022.3 or Unity 6, Built-in render pipeline or URP
+- Whatever graphics API your project already uses (Direct3D 11/12, Vulkan, OpenGL)
+- No XR Plug-in Management or SteamVR Unity plugin needed
+
+## Install
+- **.unitypackage:** import it into your project (Assets > Import Package > Custom Package). It goes to
+  `Assets/MystaCloud/VR Scene Editor/`.
+- **Git URL:** Window > Package Manager > + > Add package from git URL:
+  `https://github.com/0r1as/UnityVREditor.git?path=/Packages/com.mystacloud.vreditor`
+
+Vulkan projects: restart Unity once after installing (the native plugin has to load at startup).
 
 ## Try it
-1. Open `VREditorTest` in Unity, then restart Unity once so the native plugin
-   loads at startup.
-2. Start SteamVR.
-3. In Unity's menu bar, choose **VR Editor > Start**.
+1. Start SteamVR with your headset connected.
+2. In Unity's menu bar, choose **VR Editor > Start**.
+3. Hold the **left grip** for the radial menu: Project, Hierarchy, Inspector, Tools, Console, Undo History,
+   Desktop Screen, Passthrough Portal, Save Scenes, Play, Settings.
+4. **Settings > Controls** lists every control in VR.
 
-## Controls
-| Input | Action |
-|---|---|
-| Left stick | Fly where the left controller points (click and hold for 4x speed) |
-| Right stick left/right | Turn 45 degrees |
-| Right stick forward, then release | Teleport |
-| Trigger | Select the object you point at (the outline shows it: a prefab, LOD group, or a group of parts). Again: its parent, and on up; past the top, the exact part |
-| Hold grip | Grab what you point at, move and rotate it (if it's inside the selection, the selection moves) |
-| Hold grip + that hand's trigger | Object stays put; that hand's stick turns it in 15° steps from where it started (hold to repeat). Click and hold the stick in to turn smoothly; the next plain push snaps back onto the 15° steps |
-| Hold both grips | Scale and rotate with both hands |
-| Hold right trigger (on an object, or on nothing to use the selection) | Fine move: right stick forward/back/left/right (snapped to the world axis you face), left stick up/down; click a stick for 5x. One undo step per hold. A tap without moving still selects / climbs / deselects |
-| Right A / right B | Undo / redo |
-| Map button | Open/close the map above your left hand |
-| Right trigger on the map | Teleport there, or to a saved point (yellow flag) |
-| Right stick up/down on the map | Zoom |
-| Right grip on the map, drag | Move the map around |
-| Save point button | Save where you stand and face (per scene). On a flag on the map: delete it |
-| Right trigger on Project / Hierarchy / Inspector (under the map) | Open or close that panel |
-| Point at a panel + trigger | Click (open folders and scenes, select objects, expand the tree) |
-| Point at a panel + that hand's stick | Scroll |
-| Grip on a panel | Move it |
-| Inspector: trigger on a number and move the ray left/right | Change it (one undo step per drag) |
-| Inspector: point at a number + stick left/right | Step it up/down |
-| Inspector: trigger on a checkbox, dropdown or colour | Toggle, pick from a list, or open the colour picker |
+The full manual, controls included, is in
+[Packages/com.mystacloud.vreditor/Documentation](Packages/com.mystacloud.vreditor/Documentation/VR%20Scene%20Editor%20Manual.md).
 
-Button names per controller:
+## This repository
+- `Packages/com.mystacloud.vreditor/`: the package (Editor-only C#, native plugin binaries, SteamVR input bindings)
+- `Packages/com.mystacloud.vreditor/Native/`: the native plugin's source (C++, CMake)
+- `Assets/`: a test project to try it in
 
-| Controller | Map | Save point | Undo / redo |
-|---|---|---|---|
-| Steam Frame | D-pad up | D-pad down | Right A / B |
-| Meta Touch | Left Y | Left X | Right A / B |
-| Valve Index | Left B | Left A | Right A / B |
-| Vive wand (untested; touchpads act as sticks) | Left menu | none | Right menu / none |
+Third-party: OpenVR (Valve), BSD 3-Clause; see `Packages/com.mystacloud.vreditor/Third-Party Notices.txt`.

@@ -54,6 +54,8 @@ namespace MystaCloud.VREditor
         readonly HandState[] m_Hands = new HandState[2];
         readonly Shader m_Shader;
         VRMenuPanel m_Menu;
+        VRMapButtonPanel m_MapButton; // the map's Recenter button, while the map is open
+        Action m_MapButtonClicked;
         VRKeyboardPanel m_Keyboard;
         VRPanel m_KeyboardOwner; // the panel whose field is being typed into
         int m_LastClickHand = (int)Hand.Right; // the hand whose trigger release made the latest click
@@ -105,6 +107,35 @@ namespace MystaCloud.VREditor
             m_Menu = null;
             if (m_Keyboard != null) DisposePanel(m_Keyboard);
             m_Keyboard = null;
+            CloseMapButton();
+        }
+
+        /// <summary>Shows the map's Recenter button at <paramref name="worldPose"/>, or removes it (null).</summary>
+        public void SetMapButton(Matrix4x4? worldPose, Action clicked)
+        {
+            m_MapButtonClicked = clicked;
+            if (worldPose == null) { CloseMapButton(); return; }
+            if (m_MapButton == null)
+            {
+                var button = new VRMapButtonPanel();
+                if (!button.Valid) { button.Dispose(); return; }
+                button.Rig = m_Rig;
+                button.Clicked += () => m_MapButtonClicked?.Invoke();
+                m_MapButton = button;
+            }
+            m_MapButton.WorldPose = worldPose;
+        }
+
+        void CloseMapButton()
+        {
+            if (m_MapButton == null) return;
+            for (int i = 0; i < m_Hands.Length; i++)
+            {
+                if (m_Hands[i].Hover == m_MapButton) m_Hands[i].Hover = null;
+                if (m_Hands[i].Pressed == m_MapButton) m_Hands[i].Pressed = null;
+            }
+            DisposePanel(m_MapButton);
+            m_MapButton = null;
         }
 
         /// <summary>This hand is pointing at, clicking or moving a panel.</summary>
@@ -130,13 +161,14 @@ namespace MystaCloud.VREditor
             Hierarchy => new VRHierarchyPanel(m_Picking),
             Inspector => new VRInspectorPanel(),
             VRToolsPanel.Id => new VRToolsPanel(),
+            VRSettingsPanel.Id => new VRSettingsPanel(),
             VRConsolePanel.Id => new VRConsolePanel(),
             VRHistoryPanel.Id => new VRHistoryPanel(),
             VRScreenPickerPanel.Id => CreateScreenPicker(),
             _ => null,
         };
 
-        static bool Saved(string id) => id == Project || id == Hierarchy || id == Inspector || id == VRToolsPanel.Id || id == VRConsolePanel.Id || id == VRHistoryPanel.Id;
+        static bool Saved(string id) => id == Project || id == Hierarchy || id == Inspector || id == VRToolsPanel.Id || id == VRSettingsPanel.Id || id == VRConsolePanel.Id || id == VRHistoryPanel.Id;
 
         void Open(string id, LayoutEntry saved)
         {
@@ -472,6 +504,7 @@ namespace MystaCloud.VREditor
                 new VRMenuPanel.Item("Passthrough Portal", "d_scenevis_visible", () => PortalRequested?.Invoke((int)Hand.Right), () => PortalArmed),
                 new VRMenuPanel.Item("Save Scenes", "d_SaveAs", SaveScenes),
                 new VRMenuPanel.Item("Play", "d_PlayButton", RequestPlay),
+                new VRMenuPanel.Item("Settings", "d_Settings", () => Toggle(VRSettingsPanel.Id), () => IsOpen(VRSettingsPanel.Id)),
             });
             if (!menu.Valid) { menu.Dispose(); return; }
             m_Menu = menu;
@@ -555,6 +588,7 @@ namespace MystaCloud.VREditor
         IEnumerable<VRPanel> Visible()
         {
             if (m_Menu != null) yield return m_Menu;
+            if (m_MapButton != null) yield return m_MapButton;
             foreach (var p in m_Open.Values) yield return p;
             if (m_Keyboard != null) yield return m_Keyboard;
         }
@@ -633,7 +667,7 @@ namespace MystaCloud.VREditor
             if (hover == null) return;
 
             // Grip anywhere on a panel (not the map menu) moves it.
-            if (hand.Grab.Pressed && hover != m_Menu)
+            if (hand.Grab.Pressed && hover != m_Menu && hover != m_MapButton)
             {
                 if (state.Pressed != null) { state.Pressed.PointerUp(pixel); state.Pressed = null; }
                 state.Dragging = hover;

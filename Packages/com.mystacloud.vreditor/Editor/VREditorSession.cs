@@ -36,6 +36,7 @@ namespace MystaCloud.VREditor
         static VRPicking s_Picking;
         static VRManipulator s_Manipulator;
         static VRMap s_Map;
+        static readonly Action s_RecenterMap = () => s_Map?.Recenter(s_Rig);
         static VRPanelManager s_Panels;
         static VRPlacer s_Placer;
         static VRScenePicker s_ScenePicker;
@@ -83,7 +84,11 @@ namespace MystaCloud.VREditor
             VRCameraRig.DestroyOrphans();
             RestoreThrottling();
 
-            AssemblyReloadEvents.beforeAssemblyReload += () => Stop("domain reload");
+            AssemblyReloadEvents.beforeAssemblyReload += () =>
+            {
+                if (IsRunning && !EditorApplication.isPlayingOrWillChangePlaymode) VREditorLauncher.ResumeAfterReload();
+                Stop("domain reload");
+            };
             EditorApplication.quitting += () => Stop("editor quitting");
             EditorApplication.playModeStateChanged += s =>
             {
@@ -429,6 +434,7 @@ namespace MystaCloud.VREditor
             bool leftOnPanel = s_Panels.UsesHand(Hand.Left) || s_Portals.UsesHand(Hand.Left) || leftPlacing || menu || s_Panels.MenuOpen;
             bool rightOnPanel = s_Panels.UsesHand(Hand.Right) || s_Portals.UsesHand(Hand.Right) || rightPlacing;
             s_Map.Update(dt, s_Input, s_Rig, s_HandFree[1] && !rightOnPanel);   // may teleport
+            s_Panels.SetMapButton(s_Map.RecenterButtonPose(s_Rig), s_RecenterMap);
             // A brush (Tools panel) has the right trigger and grip, not the stick (you can still teleport and turn).
             bool rightBrush = s_Brush.Update(dt, s_Input, s_Rig, s_HandFree[1] && !rightOnPanel && !s_Map.UsesRightHand);
             s_Locomotion.Update(dt, s_Input, s_Rig, s_Manipulator.StickBusy(s_Input, Hand.Left) || leftOnPanel,

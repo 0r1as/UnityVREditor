@@ -55,7 +55,7 @@ undo/redo depend on the controller (see the table after this one).
 
 | Input | Action |
 |---|---|
-| Left stick | Fly where the left controller points (click and hold for 4x speed) |
+| Left stick | Fly where the left controller points (hold the left trigger for 4x speed) |
 | Right stick left/right | Turn 45 degrees |
 | Right stick forward, then release | Teleport |
 | Trigger | Select the object you point at (the outline shows it: a prefab, LOD group, or a group of parts). Again: its parent, and on up; past the top, the exact part |
@@ -64,12 +64,13 @@ undo/redo depend on the controller (see the table after this one).
 | Hold both grips | Scale and rotate with both hands |
 | Hold right trigger (on an object, or on nothing to use the selection) | Fine move: right stick forward/back/left/right (snapped to the world axis you face), left stick up/down; click a stick for 5x. One undo step per hold. A tap without moving still selects |
 | Undo / redo buttons | Undo / redo (Unity's own undo history) |
-| Map button | Open/close the map (a miniature of the scene) above your left hand |
+| Map button, or a quick left stick click | Open/close the map (a miniature of the scene) above your left hand |
 | Right trigger on the map | Teleport there, or to a saved point (yellow flag) |
 | Right stick up/down on the map | Zoom |
 | Right grip on the map, drag | Move the map around |
+| Recenter (under the map), right trigger | Center the map on where you stand |
 | Save point button | Save where you stand and face (per scene). On a flag on the map: delete it |
-| Hold left grip (not on a panel) | **Radial menu** on the left controller: Project, Hierarchy, Inspector, Tools, Console, Undo History, Desktop Screen, Passthrough Portal, Save Scenes, Play. Tilt the left stick towards one and let the stick go to choose it; let go of the grip to cancel |
+| Hold left grip (not on a panel) | **Radial menu** on the left controller: Project, Hierarchy, Inspector, Tools, Console, Undo History, Desktop Screen, Passthrough Portal, Save Scenes, Play, Settings (with the full list of controls). Tilt the left stick towards one and let the stick go to choose it; let go of the grip to cancel |
 | Brush on (Tools panel): right trigger | Paint prefabs, or sculpt / paint terrain, where you point. Right grip turns the brush off |
 | Point at a panel + trigger | Click |
 | Point at a panel + that hand's stick | Scroll (up/down), step a number (left/right) |

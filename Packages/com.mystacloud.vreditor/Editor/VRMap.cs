@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using UnityEditor;
@@ -19,6 +20,7 @@ namespace MystaCloud.VREditor
         const float k_BoxWidth = 0.4f;                        // metres in your hand, longest side
         const float k_MinBoxHeight = 0.02f, k_MaxBoxHeight = 0.3f;
         const float k_HandGap = 0.04f, k_HandForward = 0.05f;
+        const float k_LocalWidth = 20f;                       // reset button: metres around you across the map
         const float k_MinWidth = 2f;                          // metres of scene across the map, fully zoomed in
         const float k_FitMargin = 1.05f, k_MinFitWidth = 4f, k_MinFitHeight = 2f;
         const float k_FitRefreshSeconds = 0.5f;               // objects move without the hierarchy changing
@@ -41,7 +43,7 @@ namespace MystaCloud.VREditor
         readonly List<Material> m_Materials = new List<Material>();
         bool m_WarnedCap;
 
-        Bounds m_SceneBounds;     // every visible mesh, refreshed now and then
+        Bounds m_SceneBounds;     // every visible mesh, refreshed now and then (stragglers left out)
         double m_NextFit;
         float m_Width;            // metres of scene across the map's longest side
         Vector3 m_Focus;          // scene point at the centre of the box
@@ -98,7 +100,8 @@ namespace MystaCloud.VREditor
             m_Pointing = false;
             m_HoverPoint = -1;
 
-            if (input.Map.Pressed)
+            // Map button, or a quick left stick click (every controller has one; holding it to fly faster doesn't count).
+            if (input.Map.Pressed || input.Hands[(int)Hand.Left].StickTap)
             {
                 Open = !Open;
                 m_Zoomed = m_Panning = false;
@@ -202,6 +205,15 @@ namespace MystaCloud.VREditor
         float FitWidth => Mathf.Max(m_SceneBounds.size.x, m_SceneBounds.size.z);
 
         /// <summary>Whole scene plus where you are, so you're always on the map.</summary>
+        readonly List<(Bounds bounds, string name)> m_FitItems = new List<(Bounds, string)>();
+        string m_FitLeftOut = "";
+
+        float Median(Func<(Bounds bounds, string name), float> axis)
+        {
+            var v = m_FitItems.Select(axis).OrderBy(x => x).ToList();
+            return v[v.Count / 2];
+        }
+
         void RefreshFit(VRCameraRig rig)
         {
             double now = EditorApplication.timeSinceStartup;
@@ -211,16 +223,45 @@ namespace MystaCloud.VREditor
             Vector3 head = rig.HeadWorldPosition;
             var b = new Bounds(new Vector3(head.x, rig.Root.position.y, head.z), Vector3.zero);
             b.Encapsulate(head);
+            // Everything visible and the teleport points, except stragglers far from the rest (one object pushed
+            // hundreds of metres away would otherwise shrink the whole scene to a speck on the map).
+            m_FitItems.Clear();
             foreach (var r in m_Picking.Renderers)
                 if (r != null && r.enabled && r.gameObject.activeInHierarchy)
-                    b.Encapsulate(r.bounds);
-            foreach (var p in m_Points.Points) b.Encapsulate(p.position);
+                    m_FitItems.Add((r.bounds, r.name));
+            foreach (var p in m_Points.Points) m_FitItems.Add((new Bounds(p.position, Vector3.zero), "teleport point"));
+            var left = new List<string>();
+            if (m_FitItems.Count > 0)
+            {
+                Vector3 median = new Vector3(Median(i => i.bounds.center.x), Median(i => i.bounds.center.y), Median(i => i.bounds.center.z));
+                var dist = m_FitItems.Select(i => Vector3.Distance(i.bounds.center, median)).OrderBy(d => d).ToList();
+                // 4x the typical (median) distance from the middle: a level spread out evenly stays whole, while a
+                // group of points or objects far off can't drag the cutoff out to themselves.
+                float cutoff = Mathf.Max(k_MinFitWidth, dist[dist.Count / 2] * 4f);
+                foreach (var (bounds, name) in m_FitItems)
+                {
+                    if (Vector3.Distance(bounds.center, median) <= cutoff) b.Encapsulate(bounds);
+                    else if (left.Count < 5) left.Add($"{name} at {bounds.center:F0}");
+                }
+            }
+            string leftOut = string.Join(", ", left);
+            if (leftOut != m_FitLeftOut)
+            {
+                m_FitLeftOut = leftOut;
+                if (left.Count > 0) VRLog.Info($"Map: left out of the overview, far from everything else: {leftOut}");
+            }
 
+            m_SceneBounds = Fit(b);
+        }
+
+        static Bounds Fit(Bounds b)
+        {
             Vector3 size = b.size * k_FitMargin;
             size.x = size.z = Mathf.Max(k_MinFitWidth, size.x, size.z); // square footprint
             size.y = Mathf.Max(k_MinFitHeight, size.y);
-            m_SceneBounds = new Bounds(b.center, size);
+            return new Bounds(b.center, size);
         }
+
 
         bool UpdatePose(VRCameraRig rig, VRInput input)
         {
@@ -276,6 +317,27 @@ namespace MystaCloud.VREditor
         Vector3 MapUp => m_WorldToMap.MultiplyVector(Vector3.up).normalized;
 
         // --- Pointing
+
+        /// <summary>Centres the map on where you stand (the Recenter button), about <see cref="k_LocalWidth"/> across (the whole scene if smaller).</summary>
+        public void Recenter(VRCameraRig rig)
+        {
+            Vector3 head = rig.HeadWorldPosition;
+            m_Width = Mathf.Max(k_MinWidth, Mathf.Min(FitWidth, k_LocalWidth));
+            m_Zoomed = m_Width < FitWidth;
+            m_Focus = m_Zoomed ? new Vector3(head.x, m_SceneBounds.center.y, head.z) : m_SceneBounds.center;
+            Layout(rig);
+            VRLog.Info("Map recentred on you");
+        }
+
+        /// <summary>Where the Recenter button goes (under the map's front edge, facing you), or null while the map is closed.</summary>
+        public Matrix4x4? RecenterButtonPose(VRCameraRig rig)
+        {
+            if (!Open || !m_HavePose) return null;
+            Vector3 position = m_BoxToWorld.MultiplyPoint3x4(new Vector3(0f, -m_BoxSize.y * 0.5f - 0.01f, -m_BoxSize.z * 0.5f - 0.035f));
+            Vector3 forward = position - rig.HeadWorldPosition;
+            if (forward.sqrMagnitude < 1e-6f) forward = m_HandRot * Vector3.forward;
+            return Matrix4x4.TRS(position, Quaternion.LookRotation(forward.normalized, Vector3.up), Vector3.one);
+        }
 
         void PointAt(Vector3 origin, Vector3 forward)
         {

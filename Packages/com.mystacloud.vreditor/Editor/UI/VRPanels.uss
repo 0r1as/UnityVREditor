@@ -117,7 +117,11 @@
 .vre-number-axis { color: rgb(140, 140, 140); margin-right: 8px; font-size: 22px; }
 .vre-number-value { flex-grow: 1; -unity-text-align: middle-right; overflow: hidden; }
 .vre-check { margin: 0; }
-.vre-check .unity-toggle__checkmark { width: 40px; height: 40px; background-color: rgb(30, 30, 30); border-radius: 6px; }
+.vre-check .unity-toggle__checkmark { width: 40px; height: 40px; background-color: rgb(30, 30, 30); border-radius: 6px; -unity-background-image-tint-color: rgb(255, 255, 255); }
+/* White tick in every state (the theme's checked/hover rules are more specific and grey it). */
+.vre-check .unity-toggle__input:checked > .unity-toggle__checkmark,
+.vre-check:hover .unity-toggle__input:checked > .unity-toggle__checkmark,
+.vre-check:hover .unity-toggle__checkmark { -unity-background-image-tint-color: rgb(255, 255, 255); }
 .vre-enum { -unity-text-align: middle-left; margin-left: 0; }
 .vre-swatch { height: 46px; border-radius: 6px; border-width: 2px; border-color: rgb(90, 90, 90); margin-left: 0; }
 .vre-foldout { flex-direction: row; align-items: center; height: 56px; padding-left: 4px; }
@@ -187,6 +191,8 @@
 .vre-radial-centre { position: absolute; justify-content: center; align-items: center; }
 .vre-radial-title { font-size: 26px; color: rgb(235, 235, 238); -unity-text-align: middle-center; }
 .vre-radial-detail { font-size: 18px; color: rgb(165, 165, 170); -unity-text-align: middle-center; white-space: normal; margin-top: 4px; }
+.vre-map-button { flex-grow: 1; margin: 0; padding: 0; border-width: 0; border-radius: 27px; background-color: rgba(24, 26, 32, 0.8); color: rgb(225, 225, 228); font-size: 24px; -unity-text-align: middle-center; }
+.vre-map-button:hover { background-color: rgba(222, 152, 32, 0.92); color: rgb(255, 255, 255); -unity-font-style: bold; }
 
 /* Inspector: component menu (⋯), add component. */
 .vre-section-menu { min-width: 56px; height: 48px; margin-right: 8px; font-size: 26px; background-color: rgba(0, 0, 0, 0); }
@@ -215,3 +221,15 @@
 .vre-history-status { margin: 10px 20px; font-size: 24px; }
 .vre-history-marker { width: 36px; flex-shrink: 0; color: rgb(140, 190, 255); }
 .vre-history-redo .vre-row-label { color: rgb(130, 130, 130); }
+
+/* Settings panel and its Controls page */
+.vre-settings-button { margin: 6px 0 4px 0; }
+.vre-controls-page { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(40, 40, 40); }
+.vre-controls-header { flex-direction: row; align-items: center; height: 72px; padding: 0 12px; background-color: rgb(52, 52, 52); }
+.vre-controls-title { -unity-font-style: bold; margin-left: 16px; flex-grow: 1; }
+.vre-controls-heading { -unity-font-style: bold; color: rgb(222, 152, 32); margin: 22px 16px 6px 16px; }
+.vre-controls-row { flex-direction: row; padding: 8px 16px; border-bottom-width: 1px; border-bottom-color: rgb(52, 52, 52); }
+.vre-controls-row-header { border-bottom-color: rgb(80, 80, 80); }
+.vre-controls-row-header > Label { color: rgb(150, 150, 150); }
+.vre-controls-input { width: 42%; padding-right: 12px; white-space: normal; -unity-font-style: bold; font-size: 24px; }
+.vre-controls-action { flex-grow: 1; flex-shrink: 1; width: 0; white-space: normal; color: rgb(200, 200, 205); font-size: 24px; }

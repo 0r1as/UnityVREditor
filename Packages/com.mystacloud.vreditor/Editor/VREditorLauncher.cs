@@ -40,6 +40,9 @@ namespace MystaCloud.VREditor
             VRLog.Info("StartVR requested: VR will start when the editor is ready");
         }
 
+        /// <summary>VR is running and scripts are about to reload: start it again afterwards, however it was started.</summary>
+        internal static void ResumeAfterReload() => SessionState.SetBool(k_AutoStartKey, true);
+
         /// <summary>Called on a deliberate user Stop so reloads don't bring VR back.</summary>
         internal static void CancelAutoStart()
         {
